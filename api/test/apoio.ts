@@ -74,6 +74,8 @@ export const LUGARES = [
   'E\tGB\tENG\tInglaterra',
   'C\t1\tBR\t27\tBauru\t-22.3147\t-49.0606\t379297\tbauru',
   'C\t2\tBR\t27\tJaú\t-22.2964\t-48.5578\t150252\tjahu|jau',
+  'C\t8\tBR\t27\tSão Paulo\t-23.5329\t-46.6395\t11904961\tsao paulo',
+  'C\t9\tBR\t27\tTaboão da Serra\t-23.6019\t-46.7526\t285570\ttaboao da serra',
   'C\t3\tFR\t11\tParis\t48.8534\t2.3488\t2138551\tparis|parigi',
   'C\t4\tFR\t\tParigné\t48.4278\t-1.1903\t1400\tparigne',
   'C\t5\tGB\tENG\tLondres\t51.5085\t-0.1257\t8961989\tlondon|londres',

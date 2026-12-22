@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { maisProxima } from '../src/modules/lugares/servico.js';
+import { cidadeDoPonto } from '../src/modules/lugares/servico.js';
 import type { Banco } from '../src/shared/banco.js';
 import { registrar } from '../src/shared/registro.js';
 import { appDeTeste, carregarLugares, limpar, LUGARES, navegador, novoVisitante, prepararBanco, type App } from './apoio.js';
@@ -54,7 +54,7 @@ describe('busca de cidades', () => {
   it('põe as maiores primeiro e filtra pelo estado', async () => {
     expect(await buscar({ pais: 'FR', texto: 'pari' })).toEqual(['Paris', 'Parigné']);
     expect(await buscar({ pais: 'FR', estado: '11', texto: 'pari' })).toEqual(['Paris']);
-    expect(await buscar({ pais: 'BR' })).toEqual(['Bauru', 'Jaú']);
+    expect(await buscar({ pais: 'BR' })).toEqual(['São Paulo', 'Bauru', 'Taboão da Serra', 'Jaú']);
   });
 
   it('não trata % e _ como curingas nem devolve lista sem relação', async () => {
@@ -64,8 +64,14 @@ describe('busca de cidades', () => {
   });
 
   it('acha a cidade mais próxima, inclusive do outro lado da linha de data', async () => {
-    expect((await maisProxima(banco, { lat: -22.33, lon: -49.0 })).nome).toBe('Bauru');
-    expect((await maisProxima(banco, { lat: -16.4, lon: -179.9 })).nome).toBe('Lambasa');
+    expect((await cidadeDoPonto(banco, { lat: -22.33, lon: -49.0 })).nome).toBe('Bauru');
+    expect((await cidadeDoPonto(banco, { lat: -16.4, lon: -179.9 })).nome).toBe('Lambasa');
+  });
+
+  it('nas metrópoles, considera o tamanho da cidade', async () => {
+    const santoAmaro = { lat: -23.65, lon: -46.71 }, centroDeTaboao = { lat: -23.605, lon: -46.755 };
+    expect((await cidadeDoPonto(banco, santoAmaro)).nome).toBe('São Paulo');
+    expect((await cidadeDoPonto(banco, centroDeTaboao)).nome).toBe('Taboão da Serra');
   });
 });
 

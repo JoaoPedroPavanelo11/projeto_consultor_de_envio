@@ -58,9 +58,9 @@ export async function maioresPerto(db: Executor, lat: number, lon: number, limit
 }
 
 /** Candidatas por distância em graus, que o índice sabe ordenar; quem chama refaz a conta em km. */
-export async function cidadesVizinhas(db: Executor, lat: number, lon: number, limite: number): Promise<Cidade[]> {
-  const { rows } = await db.query<Cidade>(
-    `SELECT ${CIDADE} FROM (SELECT * FROM cidades ORDER BY ponto <-> point($1, $2) LIMIT $3) c ${COM_ESTADO}`,
+export async function cidadesVizinhas(db: Executor, lat: number, lon: number, limite: number): Promise<(Cidade & { populacao: number })[]> {
+  const { rows } = await db.query<Cidade & { populacao: number }>(
+    `SELECT ${CIDADE}, c.populacao FROM (SELECT * FROM cidades ORDER BY ponto <-> point($1, $2) LIMIT $3) c ${COM_ESTADO}`,
     [lon, lat, limite],
   );
   return rows;

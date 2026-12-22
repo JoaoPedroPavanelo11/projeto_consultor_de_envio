@@ -2,7 +2,7 @@ import type { Executor } from '../../shared/banco.js';
 import { ErroHttp } from '../../shared/erros.js';
 import { pertenceAoUsuario } from '../codigos/repositorio.js';
 import { cidadePorId, maioresPerto, type Cidade } from '../lugares/repositorio.js';
-import { maisProxima } from '../lugares/servico.js';
+import { cidadeDoPonto } from '../lugares/servico.js';
 import { distanciaKm, type Ponto } from './geografia.js';
 import { simular, type Simulacao } from './simulacao.js';
 
@@ -37,7 +37,7 @@ export async function localizar(db: Executor, usuarioId: string, { codigo, orige
     cidade = escolhida;
   } else {
     ponto = arredondar(destino);
-    cidade = await maisProxima(db, ponto);
+    cidade = await cidadeDoPonto(db, ponto);
   }
   if (distanciaKm(origem, ponto) < DISTANCIA_MINIMA_KM) throw new ErroHttp(400, 'O pacote já sairia de onde você está. Escolha outra origem.');
 

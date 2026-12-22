@@ -5,12 +5,14 @@ Uso: python3 -I gerar.py <pasta com as fontes>
 Fontes (baixe para uma mesma pasta):
   cities1000.json                              GeoNames, pelo pacote geonamescache do PyPI (CC BY 4.0)
   rg_cities1000.csv                            GeoNames, pelo pacote reverse_geocoder do PyPI (CC BY 4.0)
+  cities.pbf                                   GeoNames com o tipo de cada lugar, pelo pacote all-the-cities do npm (CC BY 4.0)
+  municipios-br.sqlite                         IBGE, pelo pacote municipios-br do npm
   airports.csv                                 OurAirports (domínio público)
   ne_10m_admin_1_states_provinces.geojson      Natural Earth (domínio público)
   ne_10m_populated_places.geojson              Natural Earth
   ne_10m_land.geojson                          Natural Earth
 """
-import collections, csv, gzip, json, math, os, re, sys, unicodedata
+import collections, csv, gzip, json, math, os, re, sqlite3, sys, unicodedata
 
 FONTES, SAIDA = sys.argv[1], os.path.dirname(os.path.abspath(__file__))
 ler = lambda nome: json.load(open(os.path.join(FONTES, nome), encoding='utf8'))
@@ -59,23 +61,79 @@ def poligonos(feicao):
     return [g['coordinates']] if g['type'] == 'Polygon' else g['coordinates']
 
 
+def bairros():
+    """Ids do GeoNames marcados como PPLX, parte de uma cidade: "Eixample" não é destino de encomenda, Barcelona é."""
+    dados, p = open(os.path.join(FONTES, 'cities.pbf'), 'rb').read(), 0
+    def varint():
+        nonlocal p
+        valor = desvio = 0
+        while True:
+            byte = dados[p]
+            p += 1
+            valor |= (byte & 127) << desvio
+            desvio += 7
+            if byte < 128:
+                return valor
+    ids = set()
+    while p < len(dados):
+        fim, codigo, tipo = varint() + p, 0, b''
+        while p < fim:
+            chave = varint()
+            valor = varint()  # Número, ou tamanho do texto que vem em seguida.
+            if chave == 1 << 3:
+                codigo = valor >> 1
+            elif chave & 7 == 2:
+                if chave >> 3 == 7:
+                    tipo = dados[p:p + valor]
+                p += valor
+        if tipo == b'PPLX':
+            ids.add(codigo)
+    return ids
+
+
 # ---- Cidades ----
 cidades = [
     {'id': c['geonameid'], 'pais': c['countrycode'], 'estado': c['admin1code'], 'nome': c['name'], 'lat': c['latitude'],
      'lon': c['longitude'], 'pop': c['population'], 'outros': c['alternatenames']}
     for c in ler('cities1000.json').values()
 ]
-cidades.sort(key=lambda c: (-c['pop'], c['id']))
 em_portugues = {}
 for f in ler('ne_10m_populated_places.geojson')['features']:
     p = f['properties']
     if p.get('GEONAMESID') and p.get('NAME_PT'):
         em_portugues[int(p['GEONAMESID'])] = no_brasil(p['NAME_PT'])
 for c in cidades:
-    original, c['nome'] = c['nome'], em_portugues.get(c['id'], c['nome'])
+    c['original'], c['nome'] = c['nome'], em_portugues.get(c['id'], c['nome'])
+
+partes = bairros()
+do_brasil = collections.defaultdict(list)
+for c in cidades:
+    if c['pais'] == 'BR':
+        for nome in {normalizar(n) for n in (c['nome'], c['original'], *c['outros'])}:
+            do_brasil[nome].append(c)
+cidades = [c for c in cidades if c['pais'] != 'BR' and c['id'] not in partes]
+# No Brasil vale a lista oficial: o GeoNames mistura municípios com bairros, distritos e povoados.
+uf_no_geonames = {}
+municipios = sqlite3.connect(f"file:{os.path.join(FONTES, 'municipios-br.sqlite')}?mode=ro", uri=True).execute(
+    'SELECT ibge_code, name, uf, latitude, longitude, coalesce(populacao_estimada_2025, populacao_2022, 0), capital FROM municipios').fetchall()
+for _, nome, uf, lat, lon, _, capital in municipios:
+    if capital:
+        uf_no_geonames[uf] = max((c for c in do_brasil[normalizar(nome)] if km(lat, lon, c['lat'], c['lon']) < 60), key=lambda c: c['pop'])['estado']
+sem_par = []
+for ibge, nome, uf, lat, lon, pop, _ in municipios:
+    iguais = [c for c in do_brasil[normalizar(nome)] if c['estado'] == uf_no_geonames[uf] and km(lat, lon, c['lat'], c['lon']) < 30]
+    par = min(iguais, key=lambda c: km(lat, lon, c['lat'], c['lon']), default=None)
+    if not par:
+        sem_par.append(f'{nome}/{uf}')
+    # Sem correspondente no GeoNames, o id vem do código do IBGE, numa faixa que o GeoNames não usa.
+    cidades.append({'id': par['id'] if par else 100_000_000 + ibge, 'pais': 'BR', 'estado': uf_no_geonames[uf], 'nome': nome, 'original': nome,
+                    'lat': lat, 'lon': lon, 'pop': pop, 'outros': par['outros'] if par else []})
+print(len(municipios), 'municípios no Brasil;', len(sem_par), 'fora do GeoNames:', ', '.join(sem_par[:12]))
+cidades.sort(key=lambda c: (-c['pop'], c['id']))
+for c in cidades:
     # Nomes em outras línguas ("Londres", "London") só das cidades maiores, e só em letras latinas.
     outros = [n for n in c['outros'] if c['pop'] >= 50_000 and len(n) <= 40 and re.fullmatch(r"[\u0000-\u024f'’ .-]+", n)]
-    c['buscas'] = sorted({b for b in map(normalizar, [original, c['nome'], *outros]) if len(b) > 1})
+    c['buscas'] = sorted({b for b in map(normalizar, [c['original'], c['nome'], *outros]) if len(b) > 1})
 
 # ---- Estados: o Natural Earth tem o nome em português; o nível certo muda de país para país ----
 celulas = collections.defaultdict(list)

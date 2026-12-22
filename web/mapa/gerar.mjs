@@ -1,9 +1,11 @@
-// Gera src/mapa/mundo-110.json (globo) e mundo-50.json (de perto) a partir do Natural Earth (domínio público).
+// Gera src/mapa/longe.json (o globo) e perto.json a partir do Natural Earth 1:50m (domínio público).
 // Uso: node mapa/gerar.mjs <pasta com os .geojson>   Fonte: github.com/nvkelso/natural-earth-vector
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { geoArea } from 'd3-geo';
+import { feature } from 'topojson-client';
 import { topology } from 'topojson-server';
+import { filter, filterWeight, presimplify, simplify, sphericalTriangleArea } from 'topojson-simplify';
 
 const ler = (nome) => JSON.parse(readFileSync(join(process.argv[2], `${nome}.geojson`), 'utf8')).features;
 
@@ -15,10 +17,10 @@ function orientar(feicao) {
   return { ...feicao, geometry: { type, coordinates: type === 'Polygon' ? virar(coordinates) : coordinates.map(virar) } };
 }
 
-const paises = (nome) => ({
+const paises = {
   type: 'FeatureCollection',
-  features: ler(nome).map((f) => orientar({ type: 'Feature', id: f.properties.ISO_A2_EH, properties: {}, geometry: f.geometry })),
-});
+  features: ler('ne_50m_admin_0_countries').map((f) => orientar({ type: 'Feature', id: f.properties.ISO_A2_EH, properties: {}, geometry: f.geometry })),
+};
 /** Tudo numa feição só: o mapa desenha estas linhas de uma vez. */
 const linhas = (nome, filtro = () => true) => ({
   type: 'MultiLineString',
@@ -29,15 +31,18 @@ const lagos = {
   features: ler('ne_50m_lakes').filter((f) => f.properties.scalerank <= 3).map((f) => orientar({ type: 'Feature', properties: {}, geometry: f.geometry })),
 };
 
-for (const [arquivo, objetos, precisao] of [
-  ['mundo-110', { paises: paises('ne_110m_admin_0_countries') }, 1e4],
-  ['mundo-50', {
-    paises: paises('ne_50m_admin_0_countries'),
-    estados: linhas('ne_50m_admin_1_states_provinces_lines'),
-    rios: linhas('ne_50m_rivers_lake_centerlines', (p) => p.scalerank <= 6),
-    lagos,
-  }, 1e5],
-]) {
-  const destino = new URL(`../src/mapa/${arquivo}.json`, import.meta.url);
-  writeFileSync(destino, JSON.stringify(topology(objetos, precisao)));
-}
+const gravar = (arquivo, topologia) => writeFileSync(new URL(`../src/mapa/${arquivo}.json`, import.meta.url), JSON.stringify(topologia));
+
+gravar('perto', topology({
+  paises,
+  estados: linhas('ne_50m_admin_1_states_provinces_lines'),
+  rios: linhas('ne_50m_rivers_lake_centerlines', (p) => p.scalerank <= 6),
+  lagos,
+}, 1e5));
+
+// De longe, detalhes menores que um pixel só deixariam a animação lenta.
+const MENOR_DETALHE = 4e-6;
+const globo = topology({ paises }, 1e6);
+const pesada = presimplify(globo, sphericalTriangleArea);
+const simples = filter(simplify(pesada, MENOR_DETALHE), filterWeight(pesada, MENOR_DETALHE, sphericalTriangleArea));
+gravar('longe', topology({ paises: { type: 'FeatureCollection', features: feature(simples, simples.objects.paises).features.filter((f) => f.geometry) } }, 1e4));

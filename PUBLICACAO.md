@@ -81,7 +81,7 @@ gcloud secrets add-iam-policy-binding database-url-dona --member serviceAccount:
 
 ### 5. Primeira migração e usuário restrito
 
-A migração também carrega as 170 mil cidades (uns 80 MB no banco). Na sua máquina, com a URL da conta dona:
+A migração também carrega as 165 mil cidades (uns 80 MB no banco). Na sua máquina, com a URL da conta dona:
 
 ```bash
 npm ci && npm run build

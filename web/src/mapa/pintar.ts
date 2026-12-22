@@ -2,8 +2,8 @@ import { geoBounds, geoCentroid, geoCircle, geoDistance, geoGraticule, geoInterp
 import { feature } from 'topojson-client';
 import type { GeometryCollection, Topology } from 'topojson-specification';
 import type { Viagem } from '../api';
-import url110 from './mundo-110.json?url';
-import url50 from './mundo-50.json?url';
+import urlLonge from './longe.json?url';
+import urlPerto from './perto.json?url';
 import { limitar, lugar, posicao, TERRA_KM, type Lugar, type Quadro } from './camera';
 
 type Pais = { id: string; forma: GeoPermissibleObjects; centro: Lugar; alcance: number };
@@ -62,8 +62,8 @@ export function criarMapa(canvas: HTMLCanvasElement, comDetalhe: boolean, aoCarr
     guardar(m);
     aoCarregar();
   };
-  carregar(url110).then(pronto((m) => (simples = m)), () => vivo && aoFalhar());
-  if (comDetalhe) carregar(url50).then(pronto((m) => (detalhado = m)), () => vivo && aoFalhar());
+  carregar(urlLonge).then(pronto((m) => (simples = m)), () => vivo && aoFalhar());
+  if (comDetalhe) carregar(urlPerto).then(pronto((m) => (detalhado = m)), () => vivo && aoFalhar());
 
   function ajustarTamanho() {
     const escala = Math.min(devicePixelRatio || 1, 2);

@@ -19,7 +19,7 @@ function duracao(horas: number): string {
 
 /** No computador, o mapa ocupa a tela e fica centralizado no espaço que a etiqueta deixa livre. */
 const areaLivre = (largura: number, altura: number) =>
-  largura > 900 ? { x: PAINEL, y: 0, largura: largura - PAINEL, altura } : { x: 0, y: 0, largura, altura: altura - 24 };
+  largura >= 1024 ? { x: PAINEL, y: 0, largura: largura - PAINEL, altura } : { x: 0, y: 0, largura, altura: altura - 24 };
 
 export function Viagem({ viagem, aoVoltar, aoRepetir }: { viagem: DadosDaViagem; aoVoltar: () => void; aoRepetir: () => void }) {
   const { trechos, origem, destino, codigo } = viagem;

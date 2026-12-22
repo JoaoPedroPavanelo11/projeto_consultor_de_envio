@@ -28,7 +28,7 @@ function GloboDeExemplo() {
   const quadro = useCallback((t: number) => ({ centro: posicao(VIAGEM, t).lugar, raioKm: 9000 }), []);
   const area = useCallback((largura: number, altura: number) => {
     // No computador, um globo grande que sai pela direita; no celular, meio globo saindo por baixo.
-    if (largura > 900) return { x: largura * 0.46, y: altura * 0.04, largura: altura * 1.06, altura: altura * 1.06 };
+    if (largura >= 1024) return { x: largura * 0.46, y: altura * 0.04, largura: altura * 1.06, altura: altura * 1.06 };
     return { x: largura * 0.03, y: 0, largura: largura * 0.94, altura: largura * 0.94 };
   }, []);
   return <Mapa className="size-full" viagem={VIAGEM} tempo={tempo} quadro={quadro} area={area} cor="#f2b8c6" aoAvancar={avancar} andando descricao={`Exemplo de viagem, de ${VIAGEM.origem.nome} até ${VIAGEM.destino.cidade.nome}.`} />;
