@@ -72,7 +72,7 @@ export function Entrada({ aoEntrar, aviso }: { aoEntrar: (usuario: Usuario) => v
 
         {modo.tipo === 'inicio' ? (
           <div className="mt-6 max-w-[34rem] sm:mt-10 lg:mt-[9svh]">
-            <h1 className="titulo text-[clamp(3.1rem,11vw,6.2rem)]">Veja um pacote cruzar o mundo até você</h1>
+            <h1 className="titulo text-[clamp(3.1rem,11vw,6.2rem)] lg:text-[clamp(4.4rem,6.8vw,6.2rem)]">Veja um pacote cruzar o mundo até você</h1>
             <p className="mt-5 max-w-md text-lg">
               Escolha de onde ele sai e siga o carteiro no mapa. A viagem é uma simulação e dura 2 minutos.
             </p>
