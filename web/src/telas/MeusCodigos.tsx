@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ErroApi, mensagemDe, type Codigo, type Usuario } from '../api';
+import { Cabecalho, Link } from '../componentes/Cabecalho';
+import { ExcluirConta } from '../componentes/ExcluirConta';
 import { Etiqueta } from '../componentes/Etiqueta';
 
-export function MeusCodigos({ usuario, aoSair }: { usuario: Usuario; aoSair: () => void }) {
+export function MeusCodigos({ usuario, aoAbrirConta, aoSair }: { usuario: Usuario; aoAbrirConta: () => void; aoSair: () => void }) {
   const [codigos, setCodigos] = useState<Codigo[] | null>(null);
   const [gerando, setGerando] = useState(false);
   const [erro, setErro] = useState('');
@@ -51,13 +53,10 @@ export function MeusCodigos({ usuario, aoSair }: { usuario: Usuario; aoSair: () 
 
   return (
     <div className="mx-auto max-w-3xl px-5 pb-16">
-      <header className="flex items-center justify-between gap-4 py-5">
-        <p className="font-semibold text-carimbo">Rota do Carteiro</p>
-        <div className="flex min-w-0 items-center gap-4">
-          <span className="truncate text-apagado">{usuario.nome}</span>
-          <button className="min-h-11 shrink-0 cursor-pointer underline underline-offset-4" onClick={() => void sair()}>Sair</button>
-        </div>
-      </header>
+      <Cabecalho>
+        {usuario.visitante ? <span className="text-apagado">Visitante</span> : <Link onClick={aoAbrirConta}>Minha conta</Link>}
+        <Link onClick={() => void sair()}>Sair</Link>
+      </Cabecalho>
 
       <main>
         <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
@@ -91,6 +90,10 @@ export function MeusCodigos({ usuario, aoSair }: { usuario: Usuario; aoSair: () 
           </ul>
         )}
       </main>
+
+      {usuario.visitante && (
+        <footer className="mt-12 border-t border-linha pt-4"><ExcluirConta visitante aoExcluir={aoSair} /></footer>
+      )}
     </div>
   );
 }

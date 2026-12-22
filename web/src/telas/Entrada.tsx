@@ -1,36 +1,37 @@
-import { useState, type ComponentProps, type FormEvent } from 'react';
+import { useState } from 'react';
 import { api, mensagemDe, type Usuario } from '../api';
+import { Link } from '../componentes/Cabecalho';
+import { Campo, CampoCodigo, CampoSenhaAtual } from '../componentes/Campo';
+import { Formulario } from '../componentes/Formulario';
 
-function Campo({ rotulo, dica, ...props }: { rotulo: string; dica?: string } & ComponentProps<'input'>) {
-  return (
-    <label className="block">
-      <span className="font-medium">{rotulo}</span>
-      <input {...props} required className="mt-1 block min-h-11 w-full rounded-md border border-apagado/60 bg-folha px-3 text-base" />
-      {dica && <span className="mt-1 block text-sm text-apagado">{dica}</span>}
-    </label>
-  );
-}
+type Modo =
+  | { tipo: 'entrar' | 'criar' | 'esqueci' }
+  | { tipo: 'codigo'; email: string; senha: string }
+  | { tipo: 'enviado'; email: string };
 
-export function Entrada({ aoEntrar }: { aoEntrar: (usuario: Usuario) => void }) {
-  const [criando, setCriando] = useState(false);
-  const [enviando, setEnviando] = useState(false);
-  const [erro, setErro] = useState('');
+const CampoEmail = () => <Campo rotulo="E-mail" name="email" type="email" autoComplete="username" />;
 
-  async function acessar(pedido: () => Promise<{ usuario: Usuario }>) {
-    setEnviando(true);
-    setErro('');
+export function Entrada({ aoEntrar, aviso }: { aoEntrar: (usuario: Usuario) => void; aviso?: string }) {
+  const [modo, setModo] = useState<Modo>({ tipo: 'entrar' });
+  const [erroVisitante, setErroVisitante] = useState('');
+  const [entrando, setEntrando] = useState(false);
+  const ir = (tipo: 'entrar' | 'criar' | 'esqueci') => () => setModo({ tipo });
+
+  async function entrarComoVisitante() {
+    setEntrando(true);
+    setErroVisitante('');
     try {
-      aoEntrar((await pedido()).usuario);
+      aoEntrar((await api.visitante()).usuario);
     } catch (e) {
-      setErro(mensagemDe(e));
-      setEnviando(false);
+      setErroVisitante(mensagemDe(e));
+      setEntrando(false);
     }
   }
 
-  function enviar(evento: FormEvent<HTMLFormElement>) {
-    evento.preventDefault();
-    const campos = Object.fromEntries(new FormData(evento.currentTarget)) as { nome: string; email: string; senha: string };
-    void acessar(() => (criando ? api.cadastrar(campos) : api.entrar(campos)));
+  async function entrar(email: string, senha: string, codigo?: string) {
+    const resposta = await api.entrar({ email, senha, codigo });
+    if ('usuario' in resposta) aoEntrar(resposta.usuario);
+    else setModo({ tipo: 'codigo', email, senha });
   }
 
   return (
@@ -43,44 +44,67 @@ export function Entrada({ aoEntrar }: { aoEntrar: (usuario: Usuario) => void }) 
         <p className="mt-4 max-w-md text-lg text-apagado">
           Gere um código de rastreio e acompanhe o carteiro nessa viagem. É uma simulação: nenhum pacote é enviado.
         </p>
-        <button
-          className="botao mt-7 w-full bg-carimbo text-white hover:bg-carimbo/90 sm:w-auto"
-          disabled={enviando}
-          onClick={() => void acessar(api.visitante)}
-        >
+        <button className="botao mt-7 w-full bg-carimbo text-white hover:bg-carimbo/90 sm:w-auto" disabled={entrando} onClick={() => void entrarComoVisitante()}>
           Entrar como visitante
         </button>
+        {erroVisitante && <p className="mt-2 text-carimbo" role="alert">{erroVisitante}</p>}
         <p className="mt-2 text-sm text-apagado">Sem cadastro. Seus códigos ficam neste navegador por 7 dias.</p>
       </div>
 
       <section className="rounded-lg border border-linha bg-folha p-6 md:p-8">
-        <h2 className="text-xl font-bold">{criando ? 'Criar conta' : 'Entrar na conta'}</h2>
-        <form className="mt-5 space-y-4" onSubmit={enviar}>
-          {criando && <Campo rotulo="Nome" name="nome" autoComplete="name" maxLength={80} />}
-          <Campo rotulo="E-mail" name="email" type="email" autoComplete="email" />
-          <Campo
-            rotulo="Senha"
-            name="senha"
-            type="password"
-            autoComplete={criando ? 'new-password' : 'current-password'}
-            minLength={criando ? 8 : undefined}
-            maxLength={128}
-            dica={criando ? 'Pelo menos 8 caracteres.' : undefined}
-          />
-          <button className="botao w-full bg-tinta text-white hover:bg-tinta/90" disabled={enviando}>
-            {criando ? 'Criar conta' : 'Entrar'}
-          </button>
-        </form>
-        {erro && <p className="mt-4 text-carimbo" role="alert">{erro}</p>}
-        <button
-          className="mt-3 min-h-11 cursor-pointer underline underline-offset-4"
-          onClick={() => {
-            setCriando(!criando);
-            setErro('');
-          }}
-        >
-          {criando ? 'Já tenho conta' : 'Criar uma conta'}
-        </button>
+        {modo.tipo === 'entrar' && (
+          <>
+            <h2 className="text-xl font-bold">Entrar na conta</h2>
+            {aviso && <p className="mt-3 rounded-md bg-papel p-3" role="status">{aviso}</p>}
+            <Formulario key="entrar" botao="Entrar" aoEnviar={({ email, senha }) => entrar(email!, senha!)}>
+              <CampoEmail />
+              <CampoSenhaAtual rotulo="Senha" />
+            </Formulario>
+            <div className="mt-3 flex flex-wrap gap-x-6">
+              <Link onClick={ir('criar')}>Criar uma conta</Link>
+              <Link onClick={ir('esqueci')}>Esqueci minha senha</Link>
+            </div>
+          </>
+        )}
+
+        {modo.tipo === 'codigo' && (
+          <>
+            <h2 className="text-xl font-bold">Verificação em duas etapas</h2>
+            <Formulario key="codigo" botao="Confirmar" aoEnviar={({ codigo }) => entrar(modo.email, modo.senha, codigo)}>
+              <CampoCodigo dica="Os 6 números do aplicativo autenticador, ou um código de reserva." />
+            </Formulario>
+            <div className="mt-3"><Link onClick={ir('entrar')}>Voltar</Link></div>
+          </>
+        )}
+
+        {(modo.tipo === 'criar' || modo.tipo === 'esqueci') && (
+          <>
+            <h2 className="text-xl font-bold">{modo.tipo === 'criar' ? 'Criar conta' : 'Recuperar senha'}</h2>
+            <p className="mt-2 text-apagado">
+              {modo.tipo === 'criar' ? 'Enviaremos um link para confirmar seu e-mail e escolher a senha.' : 'Enviaremos um link para você escolher uma nova senha.'}
+            </p>
+            <Formulario
+              key={modo.tipo}
+              botao="Enviar link"
+              aoEnviar={async ({ email }) => {
+                await (modo.tipo === 'criar' ? api.pedirCadastro(email!) : api.esqueciSenha(email!));
+                setModo({ tipo: 'enviado', email: email! });
+              }}
+            >
+              <CampoEmail />
+            </Formulario>
+            <div className="mt-3"><Link onClick={ir('entrar')}>Voltar</Link></div>
+          </>
+        )}
+
+        {modo.tipo === 'enviado' && (
+          <div role="status">
+            <h2 className="text-xl font-bold">Confira seu e-mail</h2>
+            <p className="mt-2">Enviamos uma mensagem para <strong className="break-words">{modo.email}</strong>. O link vale por 1 hora.</p>
+            <p className="mt-2 text-apagado">Não chegou? Veja a caixa de spam ou peça de novo em alguns minutos.</p>
+            <div className="mt-3"><Link onClick={ir('entrar')}>Voltar</Link></div>
+          </div>
+        )}
       </section>
     </main>
   );

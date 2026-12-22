@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Publica no Google Cloud Run. Preparação e explicações em PUBLICACAO.md.
+#   PROJETO=meu-projeto APP_URL=https://... EMAIL_REMETENTE='Nome <a@b.com>' ./deploy/publicar.sh
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+: "${PROJETO:?defina PROJETO com o ID do projeto no Google Cloud}"
+: "${APP_URL:?defina APP_URL com o endereço https do site}"
+: "${EMAIL_REMETENTE:?defina EMAIL_REMETENTE}"
+REGIAO="${REGIAO:-southamerica-east1}"
+# Teto de cópias: limita a conta e as conexões com o banco (3 cópias x 10 = 30).
+MAX_COPIAS="${MAX_COPIAS:-3}"
+
+if [ -n "$(git status --porcelain)" ]; then
+  echo "Há mudanças sem commit. Publique só o que está no Git." >&2
+  exit 1
+fi
+
+IMAGEM="$REGIAO-docker.pkg.dev/$PROJETO/rastreio/app:$(git rev-parse --short=12 HEAD)"
+comum=(--project "$PROJETO" --region "$REGIAO" --quiet)
+
+gcloud builds submit --project "$PROJETO" --region "$REGIAO" --tag "$IMAGEM" .
+
+# A migração roda antes, com a conta dona das tabelas, que o app não conhece.
+gcloud run jobs deploy rastreio-migrar "${comum[@]}" --image "$IMAGEM" \
+  --service-account "rastreio-migrar@$PROJETO.iam.gserviceaccount.com" \
+  --command node --args api/dist/migrar.js --max-retries 0 \
+  --set-secrets "DATABASE_URL=database-url-dona:latest"
+gcloud run jobs execute rastreio-migrar "${comum[@]}" --wait
+
+# O ^|^ troca o separador, para o remetente poder ter vírgula.
+gcloud run deploy rastreio "${comum[@]}" --image "$IMAGEM" \
+  --service-account "rastreio-app@$PROJETO.iam.gserviceaccount.com" \
+  --allow-unauthenticated --max-instances "$MAX_COPIAS" --min-instances 0 \
+  --concurrency 80 --cpu 1 --memory 512Mi --timeout 30 \
+  --set-env-vars "^|^TRUST_PROXY=1|DB_POOL_MAX=10|APP_URL=$APP_URL|EMAIL_REMETENTE=$EMAIL_REMETENTE" \
+  --set-secrets "DATABASE_URL=database-url-app:latest,SMTP_URL=smtp-url:latest,CHAVE_SEGREDOS=chave-segredos:latest"

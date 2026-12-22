@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# Nenhuma permissão por padrão; cada job pede só o que usa.
+permissions: {}
+
+jobs:
+  verificar:
+    # Em PR da própria branch, o push já rodou.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: rastreio
+          POSTGRES_PASSWORD: rastreio
+          POSTGRES_DB: rastreio_teste
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U rastreio" --health-interval 3s --health-retries 10
+    steps:
+      # Ações fixadas pelo commit: uma tag pode ser trocada por código malicioso.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Assinaturas dos pacotes
+        run: npm audit signatures
+      - name: Falhas conhecidas
+        run: npm audit --audit-level=high
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  # Constrói a imagem de produção e confere se ela sobe com o usuário restrito do banco.
+  imagem:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: dona
+          POSTGRES_PASSWORD: dona
+          POSTGRES_DB: rastreio
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U dona" --health-interval 3s --health-retries 10
+    env:
+      URL_DONA: postgres://dona:dona@localhost:5432/rastreio
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: docker build -t rastreio .
+      - name: Migrar com a conta dona e criar o usuário restrito
+        run: |
+          docker run --rm --network host -e DATABASE_URL="$URL_DONA" rastreio node api/dist/migrar.js
+          psql "$URL_DONA" -v ON_ERROR_STOP=1 -v senha=app -f deploy/usuario-do-app.sql
+      - name: Subir em modo produção
+        run: |
+          docker run -d --name app --network host \
+            -e DATABASE_URL=postgres://rastreio_app:app@localhost:5432/rastreio \
+            -e TRUST_PROXY=1 -e APP_URL=https://localhost -e SMTP_URL=smtps://localhost \
+            -e EMAIL_REMETENTE=teste@localhost -e CHAVE_SEGREDOS="$(openssl rand -base64 32)" rastreio
+          curl --fail --silent --retry 10 --retry-delay 1 --retry-connrefused localhost:3000/api/saude || { docker logs app; exit 1; }
+          curl --fail --silent --head localhost:3000/ | grep -i content-security-policy
+          curl --fail --silent -X POST -H 'Sec-Fetch-Site: same-origin' localhost:3000/api/auth/visitante
