@@ -30,6 +30,7 @@ export const api = {
   cadastrar: (dados: { nome: string; email: string; senha: string }) => chamar<RespostaUsuario>('POST', '/auth/cadastro', dados),
   entrar: (dados: { email: string; senha: string }) => chamar<RespostaUsuario>('POST', '/auth/login', dados),
   visitante: () => chamar<RespostaUsuario>('POST', '/auth/visitante'),
+  excluirConta: (senha?: string) => chamar<null>('POST', '/auth/excluir-conta', { senha }),
   sair: () => chamar<null>('POST', '/auth/sair'),
   codigos: () => chamar<{ codigos: Codigo[] }>('GET', '/codigos'),
   gerarCodigo: () => chamar<Codigo>('POST', '/codigos'),

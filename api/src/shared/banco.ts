@@ -1,13 +1,14 @@
 import pg from 'pg';
+import { registrar } from './registro.js';
 
 export type Banco = pg.Pool;
 /** Aceita tanto o pool quanto um cliente dentro de uma transação. */
 export type Executor = Pick<pg.Pool, 'query'> | pg.PoolClient;
 
 export function criarBanco(url: string, max = 10): Banco {
-  const banco = new pg.Pool({ connectionString: url, max, connectionTimeoutMillis: 5_000 });
+  const banco = new pg.Pool({ connectionString: url, max, connectionTimeoutMillis: 5_000, statement_timeout: 5_000 });
   // Sem este ouvinte, uma conexão ociosa que cai derruba o processo inteiro.
-  banco.on('error', (erro) => console.error('Conexão ociosa com o banco caiu:', erro.message));
+  banco.on('error', (erro) => registrar('ERROR', 'conexao_com_banco_caiu', { mensagem: erro.message }));
   return banco;
 }
 

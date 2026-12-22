@@ -8,6 +8,7 @@ const TRAVA = 727_001;
 export async function migrar(banco: Banco): Promise<void> {
   const arquivos = (await readdir(PASTA)).filter((a) => a.endsWith('.sql')).sort();
   await emTransacao(banco, async (tx) => {
+    await tx.query('SET LOCAL statement_timeout = 0');
     // Se várias cópias do app subirem juntas, só uma migra por vez.
     await tx.query('SELECT pg_advisory_xact_lock($1)', [TRAVA]);
     await tx.query('CREATE TABLE IF NOT EXISTS migracoes (arquivo text PRIMARY KEY)');

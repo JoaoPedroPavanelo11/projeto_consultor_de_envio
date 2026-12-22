@@ -1,12 +1,10 @@
-import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { criarApp } from '../src/app.js';
-import { ALFABETO, gerar, sortearCodigo } from '../src/modules/codigos/servico.js';
+import { ALFABETO, gerar, MAX_POR_USUARIO, sortearCodigo } from '../src/modules/codigos/servico.js';
 import type { Banco } from '../src/shared/banco.js';
-import { appDeTeste, limpar, novoVisitante, prepararBanco } from './apoio.js';
+import { appDeTeste, limpar, navegador, novoVisitante, prepararBanco, type App } from './apoio.js';
 
 let banco: Banco;
-let app: ReturnType<typeof criarApp>;
+let app: App;
 
 beforeAll(async () => {
   banco = await prepararBanco();
@@ -25,8 +23,8 @@ describe('sorteio', () => {
 
 describe('códigos', () => {
   it('exige login', async () => {
-    await request(app).post('/api/codigos').expect(401);
-    await request(app).get('/api/codigos').expect(401);
+    await navegador(app).post('/api/codigos').expect(401);
+    await navegador(app).get('/api/codigos').expect(401);
   });
 
   it('gera e lista do mais novo para o mais antigo', async () => {
@@ -62,8 +60,15 @@ describe('códigos', () => {
     expect(new Set(respostas.map((r) => r.body.codigo)).size).toBe(50);
   });
 
+  it('respeita o máximo por usuário, mesmo com pedidos simultâneos', async () => {
+    const { agente, id } = await novoVisitante(app);
+    for (let i = 0; i < MAX_POR_USUARIO - 2; i++) await gerar(banco, id);
+    const respostas = await Promise.all(Array.from({ length: 6 }, () => agente.post('/api/codigos')));
+    expect(respostas.map((r) => r.status).sort()).toEqual([201, 201, 409, 409, 409, 409]);
+  });
+
   it('limita a geração por usuário, sem afetar os outros', async () => {
-    const restrito = appDeTeste(banco, { codigos: 1 });
+    const restrito = appDeTeste(banco, { limites: { codigos: 1 } });
     const ana = await novoVisitante(restrito);
     const bia = await novoVisitante(restrito);
     await ana.agente.post('/api/codigos').expect(201);

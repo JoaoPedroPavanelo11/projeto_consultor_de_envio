@@ -1,6 +1,9 @@
 import { rateLimit } from 'express-rate-limit';
+import { registrarPedido } from './registro.js';
 
 export type Limites = {
+  /** Qualquer pedido à API, por IP, a cada minuto. */
+  geral: number;
   /** Tentativas de login que falharam, por IP, a cada 15 min. */
   loginFalho: number;
   /** Contas criadas (cadastro + visitante), por IP, a cada hora. */
@@ -9,27 +12,29 @@ export type Limites = {
   codigos: number;
 };
 
-export const LIMITES_PADRAO: Limites = { loginFalho: 10, contasNovas: 30, codigos: 20 };
+export const LIMITES_PADRAO: Limites = { geral: 300, loginFalho: 10, contasNovas: 30, codigos: 20 };
 
 const MINUTO = 60_000;
 
 // A contagem fica na memória de cada cópia do app. Com várias cópias, o limite
-// real é multiplicado; o Redis (etapa 4) passa a guardar essa contagem.
-const base = {
-  standardHeaders: 'draft-8',
-  legacyHeaders: false,
-  message: { erro: 'Muitas tentativas. Espere um pouco e tente de novo.' },
-} as const;
+// real é multiplicado; o Redis (etapa 4) passa a guardar essa contagem. O
+// bloqueio por conta (modules/auth/tentativas.ts) já fica no banco.
+const criar = (nome: string, opcoes: Parameters<typeof rateLimit>[0]) =>
+  rateLimit({
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    handler: (req, res) => {
+      registrarPedido('WARNING', 'limite_excedido', req, res, { limite: nome });
+      res.status(429).json({ erro: 'Muitas tentativas. Espere um pouco e tente de novo.' });
+    },
+    ...opcoes,
+  });
 
 export const criarLimitadores = (limites: Limites) => ({
-  loginFalho: rateLimit({ ...base, windowMs: 15 * MINUTO, limit: limites.loginFalho, skipSuccessfulRequests: true }),
-  contasNovas: rateLimit({ ...base, windowMs: 60 * MINUTO, limit: limites.contasNovas }),
-  codigos: rateLimit({
-    ...base,
-    windowMs: MINUTO,
-    limit: limites.codigos,
-    keyGenerator: (_req, res) => res.locals.usuario.id,
-  }),
+  geral: criar('geral', { windowMs: MINUTO, limit: limites.geral }),
+  loginFalho: criar('loginFalho', { windowMs: 15 * MINUTO, limit: limites.loginFalho, skipSuccessfulRequests: true }),
+  contasNovas: criar('contasNovas', { windowMs: 60 * MINUTO, limit: limites.contasNovas }),
+  codigos: criar('codigos', { windowMs: MINUTO, limit: limites.codigos, keyGenerator: (_req, res) => res.locals.usuario.id }),
 });
 
 export type Limitadores = ReturnType<typeof criarLimitadores>;

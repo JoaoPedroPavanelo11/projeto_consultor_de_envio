@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ErroApi, mensagemDe, type Codigo, type Usuario } from '../api';
+import { ExcluirConta } from '../componentes/ExcluirConta';
 import { Etiqueta } from '../componentes/Etiqueta';
 
 export function MeusCodigos({ usuario, aoSair }: { usuario: Usuario; aoSair: () => void }) {
@@ -91,6 +92,8 @@ export function MeusCodigos({ usuario, aoSair }: { usuario: Usuario; aoSair: () 
           </ul>
         )}
       </main>
+
+      <ExcluirConta visitante={usuario.visitante} aoExcluir={aoSair} />
     </div>
   );
 }
