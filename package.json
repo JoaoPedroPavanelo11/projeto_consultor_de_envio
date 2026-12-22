@@ -1,0 +1,21 @@
+{
+  "name": "projeto-consultor-de-envio",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.9"
+  },
+  "workspaces": [
+    "api",
+    "web"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,red \"npm run dev -w api\" \"npm run dev -w web\"",
+    "build": "npm run build --workspaces",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm test -w api"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}
