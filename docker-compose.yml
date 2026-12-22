@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: rastreio
+      POSTGRES_PASSWORD: rastreio
+      POSTGRES_DB: rastreio
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - dados:/var/lib/postgresql/data
+      - ./docker/criar-banco-de-teste.sql:/docker-entrypoint-initdb.d/teste.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rastreio"]
+      interval: 3s
+      retries: 10
+
+volumes:
+  dados:

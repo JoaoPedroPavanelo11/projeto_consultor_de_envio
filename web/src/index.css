@@ -1,0 +1,37 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Archivo Variable', system-ui, sans-serif;
+  --font-mono: 'DM Mono', ui-monospace, monospace;
+  --color-papel: #eef1f4;
+  --color-folha: #ffffff;
+  --color-tinta: #1c2b4a;
+  --color-apagado: #56627a;
+  --color-linha: #cbd3dd;
+  --color-carimbo: #c2312d;
+}
+
+body {
+  @apply bg-papel text-tinta antialiased;
+}
+
+/* A borda listrada dos envelopes de correio aéreo. */
+@utility faixa-aerea {
+  height: 8px;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--color-carimbo) 0 12px,
+    var(--color-folha) 12px 24px,
+    var(--color-tinta) 24px 36px,
+    var(--color-folha) 36px 48px
+  );
+}
+
+@utility botao {
+  @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md px-5 font-semibold transition-colors disabled:cursor-default disabled:opacity-60;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-carimbo);
+  outline-offset: 2px;
+}
