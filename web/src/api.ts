@@ -1,5 +1,31 @@
 export type Usuario = { id: string; nome: string; email: string | null; visitante: boolean; segundoFator: boolean };
 export type Codigo = { codigo: string; criadoEm: string };
+export type Ponto = { lat: number; lon: number };
+export type Estado = { codigo: string; nome: string };
+export type Cidade = Ponto & { id: number; nome: string; estado: string | null; pais: string };
+export type Trecho = {
+  modo: 'caminhao' | 'aviao' | 'barco' | 'carteiro' | 'parado';
+  de: Ponto;
+  para: Ponto;
+  km: number;
+  horas: number;
+  titulo: string;
+  lugar: string;
+  /** Segundos desde o começo da animação, em 1x. */
+  inicio: number;
+  fim: number;
+  horasAntes: number;
+};
+export type Viagem = {
+  codigo: string;
+  origem: Cidade;
+  destino: Ponto & { cidade: Cidade };
+  arredores: (Ponto & { nome: string })[];
+  duracao: number;
+  km: number;
+  horas: number;
+  trechos: Trecho[];
+};
 
 export class ErroApi extends Error {
   constructor(readonly status: number, mensagem: string) {
@@ -7,15 +33,17 @@ export class ErroApi extends Error {
   }
 }
 
-async function chamar<T>(metodo: 'GET' | 'POST', caminho: string, corpo?: unknown): Promise<T> {
+async function chamar<T>(metodo: 'GET' | 'POST', caminho: string, corpo?: unknown, sinal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api${caminho}`, {
       method: metodo,
       headers: corpo ? { 'Content-Type': 'application/json' } : undefined,
       body: corpo ? JSON.stringify(corpo) : undefined,
+      signal: sinal,
     });
-  } catch {
+  } catch (erro) {
+    if (sinal?.aborted) throw erro;
     throw new ErroApi(0, 'Sem conexão com o servidor. Confira sua internet e tente de novo.');
   }
   const dados = res.status === 204 ? null : await res.json().catch(() => null);
@@ -42,6 +70,11 @@ export const api = {
   sair: () => chamar<null>('POST', '/auth/sair'),
   codigos: () => chamar<{ codigos: Codigo[] }>('GET', '/codigos'),
   gerarCodigo: () => chamar<Codigo>('POST', '/codigos'),
+  paises: () => chamar<{ paises: string[] }>('GET', '/lugares/paises'),
+  estados: (pais: string) => chamar<{ estados: Estado[] }>('GET', `/lugares/paises/${pais}/estados`),
+  cidades: (dados: { pais: string; estado?: string; texto: string }, sinal: AbortSignal) =>
+    chamar<{ cidades: Cidade[] }>('POST', '/lugares/cidades', dados, sinal),
+  localizar: (dados: { codigo: string; origem: number; destino: Ponto | { cidade: number } }) => chamar<Viagem>('POST', '/viagens', dados),
 };
 
 export const mensagemDe = (erro: unknown) => (erro instanceof ErroApi ? erro.message : 'Algo deu errado. Tente de novo.');

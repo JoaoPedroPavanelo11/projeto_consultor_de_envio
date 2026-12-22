@@ -1,5 +1,5 @@
 import type { Cidade } from '../lugares/repositorio.js';
-import { arco, distanciaKm, type Ponto } from './geografia.js';
+import { arco, type Ponto } from './geografia.js';
 import { calcularRota, HORAS_NO_AEROPORTO, type Modo } from './rota.js';
 
 /** Duração da animação na velocidade 1x. */
@@ -25,7 +25,7 @@ export type Trecho = Etapa & {
   /** Horas simuladas desde a postagem até o começo deste trecho. */
   horasAntes: number;
 };
-export type Simulacao = { duracao: number; km: number; horas: number; trechos: Trecho[] };
+export type Simulacao = { duracao: number; /** Pelo caminho feito, e não em linha reta. */ km: number; horas: number; trechos: Trecho[] };
 
 // Em escala real, o voo ocuparia quase toda a animação e a entrega duraria um
 // piscar de olhos. A raiz quadrada aproxima os tempos sem inverter a ordem.
@@ -84,5 +84,5 @@ export function simular(origem: Cidade, destino: Ponto, cidadeDoDestino: Cidade)
   });
   // Sem isto, o arredondamento poderia terminar em 119,9999.
   trechos.at(-1)!.fim = DURACAO;
-  return { duracao: DURACAO, km: distanciaKm(origem, destino), horas, trechos };
+  return { duracao: DURACAO, km: etapas.reduce((soma, e) => soma + e.km, 0), horas, trechos };
 }

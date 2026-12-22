@@ -1,48 +1,31 @@
-import { useEffect, useState } from 'react';
-import type { Codigo } from '../api';
+import type { ReactNode } from 'react';
 
-const formatarData = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const PAPEIS = ['rosa', 'verde', 'pardo', 'laranja'] as const;
+/** O gelo é só dos formulários: no mapa, ele se confundiria com a terra. */
+export type Papel = (typeof PAPEIS)[number] | 'gelo';
 
-export function Etiqueta({ codigo, criadoEm }: Codigo) {
-  const [copia, setCopia] = useState<'' | 'ok' | 'falhou'>('');
-
-  useEffect(() => {
-    if (!copia) return;
-    const espera = setTimeout(() => setCopia(''), 2500);
-    return () => clearTimeout(espera);
-  }, [copia]);
-
-  async function copiar() {
-    try {
-      await navigator.clipboard.writeText(codigo);
-      setCopia('ok');
-    } catch {
-      setCopia('falhou');
-    }
-  }
-
-  return (
-    <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-lg border border-linha bg-folha p-4 sm:px-6">
-      <div>
-        {/* Os grupos são só visuais: selecionar ou copiar traz os 12 caracteres juntos. */}
-        <p className="font-mono text-xl font-medium select-all sm:text-2xl">
-          <span>{codigo.slice(0, 4)}</span>
-          <span className="mx-2">{codigo.slice(4, 8)}</span>
-          <span>{codigo.slice(8)}</span>
-        </p>
-        <p className="mt-1 text-sm text-apagado">Gerado em {formatarData.format(new Date(criadoEm))}</p>
-      </div>
-      <button
-        className="botao min-w-28 border border-tinta hover:bg-papel"
-        aria-label={`Copiar código ${codigo}`}
-        onClick={() => void copiar()}
-      >
-        {copia === 'ok' ? 'Copiado' : 'Copiar'}
-      </button>
-      <p className={copia === 'falhou' ? 'w-full text-sm text-carimbo' : 'sr-only'} role="status">
-        {copia === 'ok' && 'Código copiado.'}
-        {copia === 'falhou' && 'O navegador não deixou copiar. Selecione o código e copie manualmente.'}
-      </p>
-    </li>
-  );
+/** Sempre a mesma cor para o mesmo código. */
+export function papelDo(codigo: string): Papel {
+  let soma = 0;
+  for (const letra of codigo) soma = (soma * 31 + letra.charCodeAt(0)) >>> 0;
+  return PAPEIS[soma % PAPEIS.length]!;
 }
+
+/** O valor da cor, para o canvas do mapa, que não entende variáveis do CSS. */
+export const corDoPapel = (papel: Papel) => getComputedStyle(document.documentElement).getPropertyValue(`--papel-${papel}`).trim();
+
+export const Etiqueta = ({ papel = 'gelo', className = '', children }: { papel?: Papel; className?: string; children: ReactNode }) => (
+  <div className={`sombra-da-etiqueta ${className}`}>
+    <div className="etiqueta" style={{ '--papel': `var(--papel-${papel})` } as React.CSSProperties}>{children}</div>
+  </div>
+);
+
+/** Três linhas de quatro. Para quem usa leitor de tela, um texto só. */
+export const CodigoGigante = ({ codigo }: { codigo: string }) => (
+  <p className="codigo-gigante">
+    <span className="sr-only">{codigo}</span>
+    {[0, 4, 8].map((i) => (
+      <span key={i} aria-hidden="true">{[...codigo.slice(i, i + 4)].map((letra, j) => <span key={j}>{letra}</span>)}</span>
+    ))}
+  </p>
+);

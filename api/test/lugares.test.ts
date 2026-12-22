@@ -83,6 +83,7 @@ describe('localizar', () => {
     const { body } = await agente.post('/api/viagens').send({ codigo, origem: 3, destino: emBauru }).expect(200);
     expect(body).toMatchObject({ codigo, duracao: 120, origem: { nome: 'Paris', estado: 'Île-de-France' }, destino: { lat: -22.31, lon: -49.06, cidade: { nome: 'Bauru' } } });
     expect(body.trechos.at(-1)).toMatchObject({ modo: 'carteiro', fim: 120 });
+    expect(body.arredores).toContainEqual({ nome: 'Jaú', lat: -22.2964, lon: -48.5578 });
   });
 
   it('aceita a cidade digitada, quando não há localização', async () => {

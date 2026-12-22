@@ -1,6 +1,7 @@
 import { api, type Usuario } from '../api';
 import { Cabecalho, Link } from '../componentes/Cabecalho';
 import { Campo, CampoSenhaNova } from '../componentes/Campo';
+import { Etiqueta } from '../componentes/Etiqueta';
 import { Formulario } from '../componentes/Formulario';
 
 export type LinkDoEmail = { tipo: 'cadastro' | 'senha'; token: string };
@@ -20,9 +21,9 @@ export function EscolherSenha({ link: { tipo, token }, aoEntrar, aoRedefinir, ao
   return (
     <div className="mx-auto max-w-md px-5 pb-16">
       <Cabecalho />
-      <main className="mt-6 rounded-lg border border-linha bg-folha p-6 md:p-8">
-        <h1 className="text-2xl font-bold">{novo ? 'Falta pouco' : 'Escolha uma nova senha'}</h1>
-        <p className="mt-2 text-apagado">
+      <main className="mt-6"><Etiqueta>
+        <h1 className="titulo text-4xl">{novo ? 'Falta pouco' : 'Escolha uma nova senha'}</h1>
+        <p className="mt-3">
           {novo ? 'Seu e-mail será confirmado ao criar a conta.' : 'As sessões abertas em outros aparelhos serão encerradas.'}
         </p>
         <Formulario
@@ -37,7 +38,7 @@ export function EscolherSenha({ link: { tipo, token }, aoEntrar, aoRedefinir, ao
           <CampoSenhaNova rotulo={novo ? 'Senha' : undefined} />
         </Formulario>
         <div className="mt-3"><Link onClick={aoDesistir}>Ir para o início</Link></div>
-      </main>
+      </Etiqueta></main>
     </div>
   );
 }

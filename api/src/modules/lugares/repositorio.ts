@@ -44,6 +44,19 @@ export async function cidadePorId(db: Executor, id: number): Promise<Cidade | nu
   return rows[0] ?? null;
 }
 
+/** As cidades mais conhecidas de uma região, e as vizinhas mais próximas, para dar referência no mapa. */
+export async function maioresPerto(db: Executor, lat: number, lon: number, limite: number): Promise<Pick<Cidade, 'nome' | 'lat' | 'lon'>[]> {
+  const { rows } = await db.query(
+    `WITH perto AS (
+       SELECT id, nome, lat, lon, populacao, row_number() OVER () AS vizinha
+       FROM (SELECT * FROM cidades ORDER BY ponto <-> point($1, $2) LIMIT 300) mais_proximas
+     ), ordenadas AS (SELECT *, row_number() OVER (ORDER BY populacao DESC, id) AS tamanho FROM perto)
+     SELECT nome, lat, lon FROM ordenadas WHERE tamanho <= $3 OR vizinha <= $3 ORDER BY tamanho`,
+    [lon, lat, limite],
+  );
+  return rows;
+}
+
 /** Candidatas por distância em graus, que o índice sabe ordenar; quem chama refaz a conta em km. */
 export async function cidadesVizinhas(db: Executor, lat: number, lon: number, limite: number): Promise<Cidade[]> {
   const { rows } = await db.query<Cidade>(

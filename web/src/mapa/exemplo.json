@@ -1,0 +1,227 @@
+{
+ "codigo": "EXEMPLO",
+ "origem": {
+  "id": 2996944,
+  "nome": "Lyon",
+  "estado": "Auvergne-Rhône-Alpes",
+  "pais": "FR",
+  "lat": 45.7491,
+  "lon": 4.8479
+ },
+ "destino": {
+  "lat": -8.0539,
+  "lon": -34.8811,
+  "cidade": {
+   "id": 3390760,
+   "nome": "Recife",
+   "estado": "Pernambuco",
+   "pais": "BR",
+   "lat": -8.0539,
+   "lon": -34.8811
+  }
+ },
+ "arredores": [],
+ "duracao": 120,
+ "km": 7168.5245,
+ "horas": 61.7769,
+ "trechos": [
+  {
+   "modo": "parado",
+   "de": {
+    "lat": 45.7491,
+    "lon": 4.8479
+   },
+   "para": {
+    "lat": 45.7491,
+    "lon": 4.8479
+   },
+   "km": 0,
+   "horas": 3,
+   "titulo": "Postado",
+   "lugar": "Lyon",
+   "inicio": 0,
+   "fim": 4.9593,
+   "horasAntes": 0
+  },
+  {
+   "modo": "caminhao",
+   "de": {
+    "lat": 45.7491,
+    "lon": 4.8479
+   },
+   "para": {
+    "lat": 45.726,
+    "lon": 5.0901
+   },
+   "km": 18.9714,
+   "horas": 0.3952,
+   "titulo": "Na estrada",
+   "lugar": "Rumo a Lyon (LYS)",
+   "inicio": 4.9593,
+   "fim": 16.2954,
+   "horasAntes": 3
+  },
+  {
+   "modo": "parado",
+   "de": {
+    "lat": 45.726,
+    "lon": 5.0901
+   },
+   "para": {
+    "lat": 45.726,
+    "lon": 5.0901
+   },
+   "km": 0,
+   "horas": 5,
+   "titulo": "Em separação",
+   "lugar": "Lyon (LYS)",
+   "inicio": 16.2954,
+   "fim": 21.2546,
+   "horasAntes": 3.3952
+  },
+  {
+   "modo": "aviao",
+   "de": {
+    "lat": 45.726,
+    "lon": 5.0901
+   },
+   "para": {
+    "lat": 33.3675,
+    "lon": -7.59
+   },
+   "km": 1747.7249,
+   "horas": 2.6314,
+   "titulo": "Em voo",
+   "lugar": "Rumo a Casablanca (CMN)",
+   "inicio": 21.2546,
+   "fim": 38.7493,
+   "horasAntes": 8.3952
+  },
+  {
+   "modo": "parado",
+   "de": {
+    "lat": 33.3675,
+    "lon": -7.59
+   },
+   "para": {
+    "lat": 33.3675,
+    "lon": -7.59
+   },
+   "km": 0,
+   "horas": 5,
+   "titulo": "Em separação",
+   "lugar": "Casablanca (CMN)",
+   "inicio": 38.7493,
+   "fim": 43.7086,
+   "horasAntes": 11.0266
+  },
+  {
+   "modo": "aviao",
+   "de": {
+    "lat": 33.3675,
+    "lon": -7.59
+   },
+   "para": {
+    "lat": -8.1275,
+    "lon": -34.923
+   },
+   "km": 5443.0801,
+   "horas": 7.1379,
+   "titulo": "Em voo",
+   "lugar": "Rumo a Recife (REC)",
+   "inicio": 43.7086,
+   "fim": 67.7094,
+   "horasAntes": 16.0266
+  },
+  {
+   "modo": "parado",
+   "de": {
+    "lat": -8.1275,
+    "lon": -34.923
+   },
+   "para": {
+    "lat": -8.1275,
+    "lon": -34.923
+   },
+   "km": 0,
+   "horas": 5,
+   "titulo": "Em separação",
+   "lugar": "Recife (REC)",
+   "inicio": 67.7094,
+   "fim": 72.6687,
+   "horasAntes": 23.1645
+  },
+  {
+   "modo": "parado",
+   "de": {
+    "lat": -8.1275,
+    "lon": -34.923
+   },
+   "para": {
+    "lat": -8.1275,
+    "lon": -34.923
+   },
+   "km": 0,
+   "horas": 24,
+   "titulo": "Na alfândega",
+   "lugar": "Recife (REC)",
+   "inicio": 72.6687,
+   "fim": 80.7274,
+   "horasAntes": 28.1645
+  },
+  {
+   "modo": "caminhao",
+   "de": {
+    "lat": -8.1275,
+    "lon": -34.923
+   },
+   "para": {
+    "lat": -8.0852,
+    "lon": -34.8989
+   },
+   "km": 5.3944,
+   "horas": 0.1124,
+   "titulo": "Na estrada",
+   "lugar": "Rumo a Recife",
+   "inicio": 80.7274,
+   "fim": 90.2445,
+   "horasAntes": 52.1645
+  },
+  {
+   "modo": "parado",
+   "de": {
+    "lat": -8.0852,
+    "lon": -34.8989
+   },
+   "para": {
+    "lat": -8.0852,
+    "lon": -34.8989
+   },
+   "km": 0,
+   "horas": 8,
+   "titulo": "No centro de distribuição",
+   "lugar": "Recife",
+   "inicio": 90.2445,
+   "fim": 95.2037,
+   "horasAntes": 52.2769
+  },
+  {
+   "modo": "carteiro",
+   "de": {
+    "lat": -8.0852,
+    "lon": -34.8989
+   },
+   "para": {
+    "lat": -8.0539,
+    "lon": -34.8811
+   },
+   "km": 4,
+   "horas": 1.5,
+   "titulo": "Saiu para entrega",
+   "lugar": "Recife",
+   "inicio": 95.2037,
+   "fim": 120,
+   "horasAntes": 60.2769
+  }
+ ]
+}
