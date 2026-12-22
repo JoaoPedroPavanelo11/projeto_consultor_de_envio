@@ -6,6 +6,8 @@ const PRIMEIRA_ESPERA_S = 30;
 const ESPERA_MAXIMA_S = 15 * 60;
 
 export const chaveDoEmail = (email: string) => createHash('sha256').update(email).digest();
+/** Contagem separada: acertar a senha não pode zerar os erros de código. */
+export const chaveDoSegundoFator = (usuarioId: string) => createHash('sha256').update(`2fa:${usuarioId}`).digest();
 
 /**
  * Conta a tentativa ANTES de conferir a senha, em um único comando: cem

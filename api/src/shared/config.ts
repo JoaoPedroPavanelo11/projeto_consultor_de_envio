@@ -1,35 +1,73 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 
 const LOCAIS = new Set(['localhost', '127.0.0.1', '[::1]']);
+type Ambiente = NodeJS.ProcessEnv;
 
-const esquema = z
-  .object({
-    NODE_ENV: z.string().default('development'),
-    DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/, error: 'precisa ser uma URL postgres://' }),
-    PORT: z.coerce.number().int().default(3000),
-    TRUST_PROXY: z.coerce.number().int().min(0).optional(),
-    DB_POOL_MAX: z.coerce.number().int().min(1).default(10),
-  })
-  .superRefine((env, ctx) => {
-    if (env.NODE_ENV !== 'production') return;
-    // Sem isto, todos os visitantes pareceriam ter o IP do proxy e dividiriam o mesmo limite.
-    if (env.TRUST_PROXY === undefined) ctx.addIssue({ code: 'custom', path: ['TRUST_PROXY'], message: 'é obrigatória em produção' });
-    const url = new URL(env.DATABASE_URL);
-    if (!LOCAIS.has(url.hostname) && url.searchParams.get('sslmode') !== 'verify-full')
-      ctx.addIssue({ code: 'custom', path: ['DATABASE_URL'], message: 'precisa de sslmode=verify-full em produção' });
-  });
+const base = z.object({
+  NODE_ENV: z.string().default('development'),
+  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/, error: 'precisa ser uma URL postgres://' }),
+});
+
+const completo = base.extend({
+  PORT: z.coerce.number().int().default(3000),
+  TRUST_PROXY: z.coerce.number().int().min(0).optional(),
+  DB_POOL_MAX: z.coerce.number().int().min(1).default(10),
+  APP_URL: z.url({ protocol: /^https?$/, error: 'precisa ser uma URL http(s)://' }).optional(),
+  SMTP_URL: z.url({ protocol: /^smtps?$/, error: 'precisa ser uma URL smtp(s)://' }).optional(),
+  EMAIL_REMETENTE: z.string().optional(),
+  EMAILS_POR_DIA: z.coerce.number().int().min(1).default(300),
+  CHAVE_SEGREDOS: z
+    .string()
+    .refine((v) => Buffer.from(v, 'base64').length === 32, 'precisa ter 32 bytes em base64')
+    .optional(),
+});
+
+type Problema = [variavel: string, mensagem: string];
+
+function problemasDoBanco(url: string): Problema[] {
+  const { hostname, searchParams } = new URL(url);
+  const semTls = !LOCAIS.has(hostname) && searchParams.get('sslmode') !== 'verify-full';
+  return semTls ? [['DATABASE_URL', 'precisa de sslmode=verify-full em produção']] : [];
+}
+
+function problemasDeProducao(env: z.infer<typeof completo>): Problema[] {
+  const problemas = problemasDoBanco(env.DATABASE_URL);
+  // Sem TRUST_PROXY, todos pareceriam ter o IP do proxy e dividiriam o mesmo limite.
+  for (const nome of ['TRUST_PROXY', 'APP_URL', 'SMTP_URL', 'EMAIL_REMETENTE', 'CHAVE_SEGREDOS'] as const)
+    if (env[nome] === undefined) problemas.push([nome, 'é obrigatória em produção']);
+  if (env.APP_URL && !env.APP_URL.startsWith('https://')) problemas.push(['APP_URL', 'precisa ser https:// em produção']);
+  if (env.SMTP_URL && !env.SMTP_URL.startsWith('smtps://')) problemas.push(['SMTP_URL', 'precisa ser smtps:// em produção']);
+  return problemas;
+}
+
+/** As mensagens nunca incluem os valores: algumas variáveis contêm senhas. */
+function ler<T extends z.ZodType>(esquema: T, origem: Ambiente, emProducao: (env: z.infer<T>) => Problema[]): z.infer<T> {
+  const lido = esquema.safeParse(origem);
+  const problemas: Problema[] = lido.success
+    ? origem.NODE_ENV === 'production' ? emProducao(lido.data) : []
+    : lido.error.issues.map((i) => [i.path.join('.'), i.message]);
+  if (problemas.length) throw new Error(`Configuração inválida. ${problemas.map((p) => p.join(' ')).join('; ')}`);
+  return lido.data!;
+}
 
 /** Configuração insegura ou incompleta impede o app de subir. */
-export function lerConfig(origem: NodeJS.ProcessEnv = process.env) {
-  const lido = esquema.safeParse(origem);
-  // A mensagem não inclui os valores: DATABASE_URL contém a senha do banco.
-  if (!lido.success) throw new Error(lido.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
-  const env = lido.data;
+export function lerConfig(origem: Ambiente = process.env) {
+  const env = ler(completo, origem, problemasDeProducao);
   return {
+    producao: env.NODE_ENV === 'production',
     databaseUrl: env.DATABASE_URL,
     porta: env.PORT,
     trustProxy: env.TRUST_PROXY ?? 0,
     poolMax: env.DB_POOL_MAX,
-    producao: env.NODE_ENV === 'production',
+    urlDoSite: new URL(env.APP_URL ?? 'http://localhost:5173').origin,
+    smtpUrl: env.SMTP_URL ?? 'smtp://localhost:1025',
+    remetente: env.EMAIL_REMETENTE ?? 'Rota do Carteiro <nao-responda@localhost>',
+    emailsPorDia: env.EMAILS_POR_DIA,
+    // A chave fixa só existe fora de produção, onde a variável é obrigatória.
+    chaveSegredos: env.CHAVE_SEGREDOS ? Buffer.from(env.CHAVE_SEGREDOS, 'base64') : createHash('sha256').update('desenvolvimento').digest(),
   };
 }
+
+/** Para a migração, que só precisa do banco. */
+export const lerUrlDoBanco = (origem: Ambiente = process.env) => ler(base, origem, (env) => problemasDoBanco(env.DATABASE_URL)).DATABASE_URL;

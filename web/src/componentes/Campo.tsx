@@ -9,3 +9,15 @@ export function Campo({ rotulo, dica, ...props }: { rotulo: string; dica?: strin
     </label>
   );
 }
+
+export const CampoSenhaNova = ({ rotulo = 'Nova senha' }: { rotulo?: string }) => (
+  <Campo rotulo={rotulo} name="senha" type="password" autoComplete="new-password" minLength={15} maxLength={128} dica="Pelo menos 15 caracteres. Uma frase curta funciona bem." />
+);
+
+export const CampoSenhaAtual = ({ nome = 'senha', rotulo = 'Senha atual' }: { nome?: string; rotulo?: string }) => (
+  <Campo rotulo={rotulo} name={nome} type="password" autoComplete="current-password" maxLength={128} />
+);
+
+export const CampoCodigo = ({ dica }: { dica?: string }) => (
+  <Campo rotulo="Código" name="codigo" autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} maxLength={40} dica={dica} />
+);

@@ -1,20 +1,27 @@
+import { fileURLToPath } from 'node:url';
 import { criarApp } from './app.js';
+import { consultarVazamentos } from './modules/auth/politica-de-senha.js';
 import { limparExpirados } from './modules/auth/repositorio.js';
 import { criarBanco } from './shared/banco.js';
 import { lerConfig } from './shared/config.js';
-import { migrar } from './shared/migrar.js';
+import { criarCorreio } from './shared/correio.js';
+import { exigirMigrado, migrar } from './shared/migrar.js';
 import { registrar } from './shared/registro.js';
 
 const config = lerConfig();
 const banco = criarBanco(config.databaseUrl, config.poolMax);
-await migrar(banco);
+await (config.producao ? exigirMigrado(banco) : migrar(banco));
 
 const limpar = () =>
   limparExpirados(banco).catch((erro: Error) => registrar('ERROR', 'limpeza_falhou', { mensagem: erro.message }));
 await limpar();
 setInterval(limpar, 60 * 60 * 1000).unref();
 
-const servidor = criarApp(banco, config).listen(config.porta, (erro) => {
+const app = criarApp(
+  { ...config, banco, correio: criarCorreio(config.smtpUrl, config.remetente), senhaVazada: consultarVazamentos },
+  { ...config, pastaDoSite: config.producao ? fileURLToPath(new URL('../../web/dist', import.meta.url)) : undefined },
+);
+const servidor = app.listen(config.porta, (erro) => {
   if (erro) throw erro;
   registrar('INFO', 'app_iniciado', { porta: config.porta });
 });

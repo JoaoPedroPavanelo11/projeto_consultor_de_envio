@@ -6,10 +6,10 @@ Simulador de rastreio: gere um código e acompanhe a viagem de um pacote de qual
 
 ## Etapas
 
-- [x] Cadastro, login, visitante e geração de códigos
+- [x] Contas com confirmação de e-mail, recuperação de senha e verificação em duas etapas; visitante; geração de códigos
 - [ ] Busca de cidades e cálculo da rota
 - [ ] Mapa com o carteiro, velocidades (0.5x, 1x, 2x) e linha do tempo
-- [ ] Docker, CI, publicação e teste de carga com e sem Redis
+- [ ] Publicação no Cloud Run ([preparada](PUBLICACAO.md)) e teste de carga com e sem Redis
 
 ## Stack
 
@@ -26,7 +26,7 @@ docker compose up -d --wait
 npm run dev
 ```
 
-Abra http://localhost:5173. As tabelas são criadas quando a API sobe.
+Abra http://localhost:5173. As tabelas são criadas quando a API sobe. Os e-mails do app não saem da sua máquina: aparecem em http://localhost:8025.
 
 Testes (usam o banco `rastreio_teste`, criado pelo Docker Compose):
 
@@ -39,9 +39,9 @@ npm test
 Monólito modular. Cada módulo separa rota HTTP, regra de negócio e banco.
 
 ```text
-api/src/modules/auth      contas, visitante e sessões
+api/src/modules/auth      contas, sessões, e-mails e segundo fator
 api/src/modules/codigos   geração e listagem
-api/src/shared            banco, migrações, erros, limites e registro
+api/src/shared            banco, migrações, erros, limites, e-mail e registro
 api/migrations            SQL aplicado em ordem
 web/src                   telas em React
 ```

@@ -1,4 +1,4 @@
-export type Usuario = { id: string; nome: string; email: string | null; visitante: boolean };
+export type Usuario = { id: string; nome: string; email: string | null; visitante: boolean; segundoFator: boolean };
 export type Codigo = { codigo: string; criadoEm: string };
 
 export class ErroApi extends Error {
@@ -27,8 +27,16 @@ type RespostaUsuario = { usuario: Usuario };
 
 export const api = {
   eu: () => chamar<RespostaUsuario>('GET', '/auth/eu'),
-  cadastrar: (dados: { nome: string; email: string; senha: string }) => chamar<RespostaUsuario>('POST', '/auth/cadastro', dados),
-  entrar: (dados: { email: string; senha: string }) => chamar<RespostaUsuario>('POST', '/auth/login', dados),
+  entrar: (dados: { email: string; senha: string; codigo?: string }) =>
+    chamar<RespostaUsuario | { precisaCodigo: true }>('POST', '/auth/login', dados),
+  pedirCadastro: (email: string) => chamar<object>('POST', '/auth/cadastro', { email }),
+  concluirCadastro: (dados: { token: string; nome: string; senha: string }) => chamar<RespostaUsuario>('POST', '/auth/cadastro/concluir', dados),
+  esqueciSenha: (email: string) => chamar<object>('POST', '/auth/senha/esqueci', { email }),
+  redefinirSenha: (dados: { token: string; senha: string }) => chamar<null>('POST', '/auth/senha/redefinir', dados),
+  trocarSenha: (dados: { senhaAtual: string; senha: string }) => chamar<null>('POST', '/auth/senha/trocar', dados),
+  iniciar2fa: (senha: string) => chamar<{ segredo: string; endereco: string }>('POST', '/auth/2fa/iniciar', { senha }),
+  ativar2fa: (codigo: string) => chamar<{ codigosReserva: string[] }>('POST', '/auth/2fa/ativar', { codigo }),
+  desativar2fa: (dados: { senha: string; codigo: string }) => chamar<null>('POST', '/auth/2fa/desativar', dados),
   visitante: () => chamar<RespostaUsuario>('POST', '/auth/visitante'),
   excluirConta: (senha?: string) => chamar<null>('POST', '/auth/excluir-conta', { senha }),
   sair: () => chamar<null>('POST', '/auth/sair'),

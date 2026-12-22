@@ -1,0 +1,11 @@
+# Só entra o que está liberado abaixo: um .env esquecido nunca vai para a imagem.
+*
+!package.json
+!package-lock.json
+!.npmrc
+!api
+!web
+**/node_modules
+**/dist
+**/.env*
+api/test

@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { comVaga } from '../src/modules/auth/fila.js';
@@ -6,7 +9,7 @@ import { limparExpirados } from '../src/modules/auth/repositorio.js';
 import type { Banco } from '../src/shared/banco.js';
 import { lerConfig } from '../src/shared/config.js';
 import { registrar } from '../src/shared/registro.js';
-import { ana, appDeTeste, limpar, navegador, novoVisitante, prepararBanco, type App } from './apoio.js';
+import { ana, appDeTeste, caixa, limpar, navegador, novaConta, novoVisitante, prepararBanco, ultimoToken, type App } from './apoio.js';
 
 let banco: Banco;
 let app: App;
@@ -28,11 +31,9 @@ afterEach(() => {
 afterAll(() => banco.end());
 
 const eventos = () => registros.map((r) => JSON.parse(r).evento);
-const cadastrar = async () => {
-  const agente = navegador(app);
-  await agente.post('/api/auth/cadastro').send(ana).expect(201);
-  return agente;
-};
+const cadastrar = async () => (await novaConta(app)).agente;
+const pedirCadastro = (alvo: App, email = ana.email) => navegador(alvo).post('/api/auth/cadastro').send({ email });
+const concluir = (alvo: App, dados = {}) => navegador(alvo).post('/api/auth/cadastro/concluir').send({ ...ana, token: ultimoToken(), ...dados });
 const tentar = (senha = 'senha errada mesmo') => navegador(app).post('/api/auth/login').send({ email: ana.email, senha });
 
 describe('A01 controle de acesso', () => {
@@ -75,20 +76,44 @@ describe('A02 configuração', () => {
     expect(headers).not.toHaveProperty('x-powered-by');
   });
 
-  it('não sobe em produção com configuração insegura, e o erro não mostra a senha do banco', () => {
-    const seguro = { NODE_ENV: 'production', TRUST_PROXY: '1', DATABASE_URL: 'postgres://u:segredo@db.exemplo/x?sslmode=verify-full' };
-    expect(lerConfig(seguro)).toMatchObject({ producao: true, trustProxy: 1 });
-    expect(() => lerConfig({ ...seguro, TRUST_PROXY: undefined })).toThrow(/TRUST_PROXY/);
-    const semTls = () => lerConfig({ ...seguro, DATABASE_URL: 'postgres://u:segredo@db.exemplo/x' });
-    expect(semTls).toThrow(/verify-full/);
-    expect(semTls).not.toThrow(/segredo/);
+  it('não sobe em produção com configuração insegura, e o erro não mostra segredos', () => {
+    const seguro = {
+      NODE_ENV: 'production', TRUST_PROXY: '1', APP_URL: 'https://site.exemplo', EMAIL_REMETENTE: 'a@b.c',
+      DATABASE_URL: 'postgres://u:segredo@db.exemplo/x?sslmode=verify-full', SMTP_URL: 'smtps://u:segredo@smtp.exemplo',
+      CHAVE_SEGREDOS: Buffer.alloc(32).toString('base64'),
+    };
+    expect(lerConfig(seguro)).toMatchObject({ producao: true, trustProxy: 1, urlDoSite: 'https://site.exemplo' });
+    for (const nome of ['TRUST_PROXY', 'APP_URL', 'SMTP_URL', 'EMAIL_REMETENTE', 'CHAVE_SEGREDOS'])
+      expect(() => lerConfig({ ...seguro, [nome]: undefined })).toThrow(nome);
+    for (const [nome, valor] of [
+      ['DATABASE_URL', 'postgres://u:segredo@db.exemplo/x'], ['SMTP_URL', 'smtp://u:segredo@smtp.exemplo'],
+      ['APP_URL', 'http://segredo.exemplo'], ['CHAVE_SEGREDOS', 'segredo'],
+    ] as const) {
+      const ler = () => lerConfig({ ...seguro, [nome]: valor });
+      expect(ler).toThrow(nome);
+      expect(ler).not.toThrow(/segredo/);
+    }
+  });
+
+  it('o site só carrega os próprios arquivos, e a API continua fechada', async () => {
+    const pasta = await mkdtemp(join(tmpdir(), 'site-'));
+    await writeFile(join(pasta, 'index.html'), '<h1>oi</h1>');
+    const comSite = appDeTeste(banco, { pastaDoSite: pasta });
+    const { headers } = await request(comSite).get('/').expect(200, '<h1>oi</h1>');
+    expect(headers['content-security-policy']).toMatch(/^default-src 'none';script-src 'self';/);
+    expect(headers['referrer-policy']).toBe('no-referrer');
+    expect(headers['cache-control']).toBe('no-cache');
+    await request(comSite).get('/api/qualquer-coisa').expect(401);
+    await request(comSite).get('/..%2f..%2fetc%2fpasswd').expect((r) => expect(r.status).toBeGreaterThanOrEqual(400));
+    await rm(pasta, { recursive: true });
   });
 });
 
 describe('A05 injeção', () => {
   it('trata SQL como texto comum', async () => {
     const nome = "'); DROP TABLE usuarios; --";
-    const { body } = await navegador(app).post('/api/auth/cadastro').send({ ...ana, nome }).expect(201);
+    await pedirCadastro(app);
+    const { body } = await concluir(app, { nome }).expect(201);
     expect(body.usuario.nome).toBe(nome);
   });
 
@@ -140,11 +165,14 @@ describe('A07 autenticação', () => {
     ['repetitiva', 'aaaaaaaaaaaaaaaaaaaa'],
     ['igual ao e-mail', 'ANA@exemplo.com'],
   ])('recusa senha %s', async (_caso, senha) => {
-    await navegador(app).post('/api/auth/cadastro').send({ ...ana, senha }).expect(400);
+    await pedirCadastro(app);
+    await concluir(app, { senha }).expect(400);
   });
 
   it('recusa senha vazada', async () => {
-    const res = await navegador(appDeTeste(banco, { senhaVazada: async () => true })).post('/api/auth/cadastro').send(ana).expect(400);
+    const alvo = appDeTeste(banco, {}, { senhaVazada: async () => true });
+    await pedirCadastro(alvo);
+    const res = await concluir(alvo).expect(400);
     expect(res.body.erro).toMatch(/vazamentos/);
   });
 
@@ -187,6 +215,36 @@ describe('A07 autenticação', () => {
   });
 });
 
+describe('abuso do envio de e-mails', () => {
+  it('não enche a caixa de ninguém: 5 por hora por endereço, em silêncio', async () => {
+    for (let i = 0; i < 7; i++) await pedirCadastro(app).expect(202);
+    expect(caixa).toHaveLength(5);
+    await pedirCadastro(app, 'bia@exemplo.com').expect(202);
+    expect(caixa).toHaveLength(6);
+  });
+
+  it('respeita a cota diária do provedor e o limite por IP', async () => {
+    const alvo = appDeTeste(banco, { limites: { emails: 2 } }, { emailsPorDia: 1 });
+    await pedirCadastro(alvo).expect(202);
+    await pedirCadastro(alvo, 'bia@exemplo.com').expect(503);
+    await pedirCadastro(alvo, 'cau@exemplo.com').expect(429);
+    expect(eventos()).toContain('cota_de_emails_esgotada');
+  });
+
+  it('se o servidor de e-mail falhar, responde 503 sem registrar o endereço', async () => {
+    const correio = async () => { throw Object.assign(new Error(`550 <${ana.email}> recusado`), { responseCode: 550 }); };
+    await pedirCadastro(appDeTeste(banco, {}, { correio })).expect(503);
+    expect(eventos()).toContain('envio_de_email_falhou');
+    expect(registros.join()).not.toContain(ana.email);
+  });
+
+  it('o link usa o endereço configurado, não o Host do pedido', async () => {
+    await pedirCadastro(app).set('Host', 'mau.exemplo').set('X-Forwarded-Host', 'mau.exemplo').expect(202);
+    expect(caixa[0]!.texto).toContain('https://site.exemplo/#');
+    expect(caixa[0]!.texto).not.toContain('mau.exemplo');
+  });
+});
+
 describe('excluir conta', () => {
   it('exige a senha e apaga tudo', async () => {
     const agente = await cadastrar();
@@ -195,7 +253,7 @@ describe('excluir conta', () => {
     await agente.post('/api/auth/excluir-conta').send({ senha: 'errada' }).expect(403);
     await agente.get('/api/auth/eu').expect(200);
     await agente.post('/api/auth/excluir-conta').send({ senha: ana.senha }).expect(204);
-    for (const tabela of ['usuarios', 'sessoes', 'codigos', 'tentativas_login'])
+    for (const tabela of ['usuarios', 'sessoes', 'codigos', 'tentativas_login', 'tokens_email'])
       expect((await banco.query(`SELECT 1 FROM ${tabela}`)).rowCount).toBe(0);
   });
 
@@ -209,12 +267,14 @@ describe('excluir conta', () => {
 
 describe('A09 registro', () => {
   it('registra sucesso e falha de login sem dados pessoais nem segredos', async () => {
-    await cadastrar();
+    await pedirCadastro(app);
+    const token = ultimoToken();
+    await concluir(app).expect(201);
     await tentar('senha-super-secreta');
     await tentar(ana.senha);
-    expect(eventos()).toEqual(['cadastro', 'login_falhou', 'login']);
+    expect(eventos()).toEqual(['cadastro_pedido', 'cadastro', 'login_recusado', 'login']);
     const tudo = registros.join('\n');
-    for (const segredo of [ana.email, ana.senha, 'senha-super-secreta', 'sessao=']) expect(tudo).not.toContain(segredo);
+    for (const segredo of [ana.email, ana.senha, 'senha-super-secreta', 'sessao=', token]) expect(tudo).not.toContain(segredo);
   });
 
   it('não deixa forjar uma linha', () => {

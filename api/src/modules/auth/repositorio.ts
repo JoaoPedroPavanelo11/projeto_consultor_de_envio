@@ -1,8 +1,8 @@
 import type { Executor } from '../../shared/banco.js';
 
-export type Usuario = { id: string; nome: string; email: string | null; visitante: boolean };
+export type Usuario = { id: string; nome: string; email: string | null; visitante: boolean; segundoFator: boolean };
 
-const COLUNAS = 'u.id, u.nome, u.email, u.visitante';
+const COLUNAS = 'u.id, u.nome, u.email, u.visitante, u.totp_ativo AS "segundoFator"';
 
 /** Devolve null se o e-mail já estiver em uso. */
 export async function inserirConta(db: Executor, nome: string, email: string, senhaHash: string): Promise<Usuario | null> {
@@ -32,6 +32,14 @@ export async function buscarPorEmail(db: Executor, email: string) {
 export async function buscarHashDaSenha(db: Executor, usuarioId: string): Promise<string | null> {
   const { rows } = await db.query<{ senha_hash: string | null }>('SELECT senha_hash FROM usuarios WHERE id = $1', [usuarioId]);
   return rows[0]?.senha_hash ?? null;
+}
+
+export async function trocarHashDaSenha(db: Executor, usuarioId: string, senhaHash: string) {
+  await db.query('UPDATE usuarios SET senha_hash = $2 WHERE id = $1', [usuarioId, senhaHash]);
+}
+
+export async function apagarSessoesDoUsuario(db: Executor, usuarioId: string) {
+  await db.query('DELETE FROM sessoes WHERE usuario_id = $1', [usuarioId]);
 }
 
 /** Sessões e códigos vão junto (ON DELETE CASCADE). */
@@ -73,4 +81,6 @@ export async function limparExpirados(db: Executor) {
     'DELETE FROM usuarios u WHERE u.visitante AND NOT EXISTS (SELECT 1 FROM sessoes s WHERE s.usuario_id = u.id)',
   );
   await db.query("DELETE FROM tentativas_login WHERE ultima_em < now() - interval '1 hour' AND liberado_em <= now()");
+  await db.query('DELETE FROM tokens_email WHERE expira_em <= now()');
+  await db.query('DELETE FROM cotas WHERE reinicia_em <= now()');
 }
