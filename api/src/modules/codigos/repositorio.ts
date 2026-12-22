@@ -19,6 +19,11 @@ export async function contarComTrava(tx: Executor, usuarioId: string): Promise<n
   return rows[0]!.total;
 }
 
+export async function pertenceAoUsuario(db: Executor, codigo: string, usuarioId: string): Promise<boolean> {
+  const { rowCount } = await db.query('SELECT 1 FROM codigos WHERE codigo = $1 AND usuario_id = $2', [codigo, usuarioId]);
+  return rowCount === 1;
+}
+
 /** Do mais novo para o mais antigo. */
 export async function listar(db: Executor, usuarioId: string): Promise<Codigo[]> {
   const { rows } = await db.query<Codigo>(

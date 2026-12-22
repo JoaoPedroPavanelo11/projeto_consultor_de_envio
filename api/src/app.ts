@@ -5,16 +5,19 @@ import helmet from 'helmet';
 import type { Contexto } from './modules/auth/contexto.js';
 import { criarAuth } from './modules/auth/rotas.js';
 import { rotasCodigos } from './modules/codigos/rotas.js';
+import { rotasLugares } from './modules/lugares/rotas.js';
+import { rotasViagens } from './modules/viagens/rotas.js';
 import { ErroHttp, tratarErros } from './shared/erros.js';
 import { criarLimitadores, LIMITES_PADRAO, type Limites } from './shared/limites.js';
 import { exigirMesmaOrigem } from './shared/origem.js';
+import type { Redis } from './shared/redis.js';
 import { servirSite } from './shared/site.js';
 
-type Opcoes = { producao?: boolean; trustProxy?: number; limites?: Partial<Limites>; pastaDoSite?: string };
+type Opcoes = { producao?: boolean; trustProxy?: number; limites?: Partial<Limites>; pastaDoSite?: string; redis?: Redis };
 
-export function criarApp(ctx: Contexto, { producao = false, trustProxy = 0, limites, pastaDoSite }: Opcoes = {}) {
+export function criarApp(ctx: Contexto, { producao = false, trustProxy = 0, limites, pastaDoSite, redis }: Opcoes = {}) {
   const app = express();
-  const limitar = criarLimitadores({ ...LIMITES_PADRAO, ...limites });
+  const limitar = criarLimitadores({ ...LIMITES_PADRAO, ...limites }, redis);
   const auth = criarAuth(ctx, limitar, producao);
 
   app.set('trust proxy', trustProxy);
@@ -45,6 +48,8 @@ export function criarApp(ctx: Contexto, { producao = false, trustProxy = 0, limi
   app.use('/api', auth.exigirLogin);
   app.use('/api/auth', auth.privadas);
   app.use('/api/codigos', rotasCodigos(ctx.banco, limitar));
+  app.use('/api/lugares', rotasLugares(ctx.banco));
+  app.use('/api/viagens', rotasViagens(ctx.banco, limitar));
 
   app.use(() => {
     throw new ErroHttp(404, 'Não encontrado.');

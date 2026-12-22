@@ -2,36 +2,165 @@
 
 @theme {
   --font-sans: 'Archivo Variable', system-ui, sans-serif;
-  --font-mono: 'DM Mono', ui-monospace, monospace;
-  --color-papel: #eef1f4;
-  --color-folha: #ffffff;
-  --color-tinta: #1c2b4a;
-  --color-apagado: #56627a;
-  --color-linha: #cbd3dd;
-  --color-carimbo: #c2312d;
+  --color-ceu: #cfe2ec;
+  --color-mar: #a9cbde;
+  --color-folha: #f7f9f6;
+  --color-tinta: #22265e;
+  --color-apagado: #4a4f7d;
+  --color-linha: #8fb0c4;
+  --color-carimbo: #c0232b;
+}
+
+/* O papel colorido das etiquetas de bagagem. Cada código tem sempre a mesma cor. */
+:root {
+  --papel-rosa: #f2b8c6;
+  --papel-verde: #a8d5b4;
+  --papel-pardo: #ecc988;
+  --papel-laranja: #f5a26f;
+  --papel-gelo: #f7f9f6;
 }
 
 body {
-  @apply bg-papel text-tinta antialiased;
+  @apply bg-ceu text-tinta antialiased;
 }
 
-/* A borda listrada dos envelopes de correio aéreo. */
-@utility faixa-aerea {
-  height: 8px;
-  background: repeating-linear-gradient(
-    -45deg,
-    var(--color-carimbo) 0 12px,
-    var(--color-folha) 12px 24px,
-    var(--color-tinta) 24px 36px,
-    var(--color-folha) 36px 48px
-  );
+@utility titulo {
+  font-stretch: 75%;
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.005em;
+  text-wrap: balance;
 }
 
 @utility botao {
-  @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md px-5 font-semibold transition-colors disabled:cursor-default disabled:opacity-60;
+  @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-[3px] px-5 text-center font-semibold transition-colors disabled:cursor-default disabled:opacity-60;
+}
+@utility botao-principal {
+  @apply botao bg-tinta text-folha hover:bg-[#33398a];
+}
+@utility botao-forte {
+  @apply botao bg-carimbo text-white hover:bg-[#a31a22];
+}
+@utility botao-vazado {
+  @apply botao border-2 border-tinta px-[18px] hover:bg-tinta/10;
 }
 
+@utility caixa {
+  @apply block min-h-11 w-full rounded-[3px] border border-tinta/60 bg-white px-3 text-base text-tinta disabled:bg-white/50 disabled:text-apagado;
+}
+
+/* ---- A etiqueta: cantos cortados, furo de verdade e anel de reforço ---- */
+.sombra-da-etiqueta {
+  filter: drop-shadow(0 1px 0 rgb(34 38 94 / 0.35)) drop-shadow(0 6px 10px rgb(34 38 94 / 0.16));
+}
+.etiqueta {
+  --canto: 28px;
+  --furo: 34px;
+  position: relative;
+  container-type: inline-size;
+  padding: calc(var(--furo) * 2) 22px 22px;
+  background: var(--papel, var(--papel-gelo));
+  clip-path: polygon(var(--canto) 0, calc(100% - var(--canto)) 0, 100% var(--canto), 100% 100%, 0 100%, 0 var(--canto));
+  mask: radial-gradient(circle at 50% var(--furo), transparent 7px, black 7.7px);
+}
+.etiqueta::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--furo) - 17px);
+  left: calc(50% - 17px);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--color-carimbo);
+}
+/* O canhoto destacável, onde ficam as ações. */
+.picote {
+  margin-inline: -22px;
+  border-top: 2px dashed rgb(34 38 94 / 0.45);
+}
+
+/* Os 12 caracteres em três linhas, do tamanho que a etiqueta permitir. */
+.codigo-gigante {
+  font-size: 45cqi;
+  font-stretch: 62%;
+  font-weight: 800;
+  line-height: 0.86;
+}
+.codigo-gigante > span {
+  display: flex;
+  justify-content: space-between;
+}
+
+/* A borda dos envelopes de correio aéreo, só no formulário de envio. */
+.envelope {
+  border: 12px solid transparent;
+  background:
+    linear-gradient(var(--color-folha) 0 0) padding-box,
+    repeating-linear-gradient(-45deg, var(--color-carimbo) 0 14px, var(--color-folha) 14px 28px, var(--color-tinta) 28px 42px, var(--color-folha) 42px 56px) border-box;
+}
+
+.carimbo {
+  display: inline-block;
+  rotate: -7deg;
+  border: 4px solid var(--color-carimbo);
+  border-radius: 6px;
+  padding: 0.18em 0.45em 0.12em;
+  color: var(--color-carimbo);
+  font-stretch: 75%;
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* ---- O carteiro no mapa ---- */
+.marcador {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 64px;
+  height: 64px;
+  margin: -58px 0 0 -32px;
+  pointer-events: none;
+  will-change: transform;
+  filter: drop-shadow(0 0 1.5px var(--color-folha)) drop-shadow(0 0 1.5px var(--color-folha)) drop-shadow(0 0 1.5px var(--color-folha));
+}
+
+input[type='range'] {
+  accent-color: var(--color-carimbo);
+}
+
+/* O título recebe o foco por código, só para o leitor de tela. */
+h1:focus {
+  outline: none;
+}
 :focus-visible {
-  outline: 2px solid var(--color-carimbo);
+  outline: 3px solid var(--color-carimbo);
   outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .andando .perna {
+    transform-origin: 31px 43px;
+    animation: passo 0.5s ease-in-out infinite alternate;
+  }
+  .andando .perna-tras {
+    animation-direction: alternate-reverse;
+  }
+  .andando .helice {
+    transform-origin: 59.5px 34.5px;
+    animation: helice 0.14s linear infinite alternate;
+  }
+  .carimbo {
+    animation: carimbar 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  }
+}
+@keyframes passo {
+  from { transform: rotate(-24deg); }
+  to { transform: rotate(24deg); }
+}
+@keyframes helice {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(0.25); }
+}
+@keyframes carimbar {
+  from { opacity: 0; scale: 1.7; }
 }

@@ -1,3 +1,4 @@
+import compression from 'compression';
 import express, { Router } from 'express';
 import helmet from 'helmet';
 
@@ -27,6 +28,8 @@ export function servirSite(pasta: string) {
     res.set('Permissions-Policy', 'geolocation=(self), camera=(), microphone=(), payment=()');
     cabecalhos(req, res, next);
   });
+  // Só nos arquivos do site, que são públicos. Comprimir respostas da API ajudaria a adivinhar segredos (ataque BREACH).
+  site.use(compression());
   // Os arquivos de assets/ têm o hash do conteúdo no nome: nunca mudam.
   site.use('/assets', express.static(`${pasta}/assets`, { immutable: true, maxAge: '1y', index: false }));
   site.use(express.static(pasta, { setHeaders: (res) => void res.set('Cache-Control', 'no-cache') }));

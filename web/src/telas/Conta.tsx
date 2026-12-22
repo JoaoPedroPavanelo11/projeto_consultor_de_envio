@@ -9,8 +9,8 @@ import { Formulario } from '../componentes/Formulario';
 type Props = { usuario: Usuario; aoMudar: (usuario: Usuario) => void; aoVoltar: () => void; aoSair: () => void };
 
 const Secao = ({ titulo, children }: { titulo: string; children: ReactNode }) => (
-  <section className="rounded-lg border border-linha bg-folha p-6">
-    <h2 className="text-xl font-bold">{titulo}</h2>
+  <section className="rounded-[3px] bg-folha p-6 sm:p-8">
+    <h2 className="titulo text-3xl">{titulo}</h2>
     {children}
   </section>
 );
@@ -19,7 +19,7 @@ function TrocarSenha() {
   const [versao, setVersao] = useState(0);
   return (
     <Secao titulo="Trocar senha">
-      {versao > 0 && <p className="mt-3 rounded-md bg-papel p-3" role="status">Senha alterada. As outras sessões foram encerradas.</p>}
+      {versao > 0 && <p className="mt-3 font-medium" role="status">Senha alterada. As outras sessões foram encerradas.</p>}
       <Formulario
         key={versao}
         botao="Trocar senha"
@@ -46,10 +46,10 @@ function DuasEtapas({ usuario, aoMudar }: Pick<Props, 'usuario' | 'aoMudar'>) {
         <p className="mt-2">
           A verificação está ativa. Se você perder o celular, cada código abaixo permite entrar uma vez. Eles não aparecem de novo, e sem eles não há como recuperar a conta.
         </p>
-        <ul className="mt-4 grid gap-x-8 gap-y-1 font-mono sm:grid-cols-2">
+        <ul className="mt-4 grid gap-x-8 gap-y-1 text-lg font-semibold tabular-nums sm:grid-cols-2">
           {etapa.codigos.map((c) => <li key={c}>{c}</li>)}
         </ul>
-        <button className="botao mt-5 bg-tinta text-white hover:bg-tinta/90" onClick={() => setEtapa({ nome: 'inicio' })}>Já guardei</button>
+        <button className="botao-principal mt-5" onClick={() => setEtapa({ nome: 'inicio' })}>Já guardei</button>
       </Secao>
     );
 
@@ -75,9 +75,9 @@ function DuasEtapas({ usuario, aoMudar }: Pick<Props, 'usuario' | 'aoMudar'>) {
     return (
       <Secao titulo="Configure o aplicativo">
         <p className="mt-2">Leia a imagem com um aplicativo autenticador, como Google Authenticator ou Microsoft Authenticator, e digite o código que aparecer.</p>
-        <div className="mt-4 w-fit rounded-md bg-white p-3"><QRCodeSVG value={etapa.endereco} size={184} title="QR code para o aplicativo autenticador" /></div>
+        <div className="mt-4 w-fit bg-white p-3"><QRCodeSVG value={etapa.endereco} size={184} title="QR code para o aplicativo autenticador" /></div>
         <p className="mt-3 text-sm text-apagado">Sem câmera? Digite esta chave no aplicativo:</p>
-        <p className="font-mono break-all select-all">{etapa.segredo}</p>
+        <p className="text-lg font-semibold break-all select-all">{etapa.segredo}</p>
         <Formulario
           key="ativar"
           botao="Ativar"
@@ -86,7 +86,7 @@ function DuasEtapas({ usuario, aoMudar }: Pick<Props, 'usuario' | 'aoMudar'>) {
             setEtapa({ nome: 'reserva', codigos: codigosReserva });
             aoMudar({ ...usuario, segundoFator: true });
           }}
-          extra={<button type="button" className="botao border border-tinta hover:bg-papel" onClick={() => setEtapa({ nome: 'inicio' })}>Cancelar</button>}
+          extra={<button type="button" className="botao-vazado" onClick={() => setEtapa({ nome: 'inicio' })}>Cancelar</button>}
         >
           <CampoCodigo />
         </Formulario>
@@ -109,8 +109,8 @@ export function Conta({ usuario, aoMudar, aoVoltar, aoSair }: Props) {
       <Cabecalho><Link onClick={aoVoltar}>Meus códigos</Link></Cabecalho>
       <main className="mt-6 space-y-6">
         <div>
-          <h1 className="text-3xl font-bold">Minha conta</h1>
-          <p className="mt-1 break-words text-apagado">{usuario.nome}, {usuario.email}</p>
+          <h1 className="titulo text-5xl sm:text-6xl">Minha conta</h1>
+          <p className="mt-3 break-words">{usuario.nome}, {usuario.email}</p>
         </div>
         <DuasEtapas usuario={usuario} aoMudar={aoMudar} />
         <TrocarSenha />

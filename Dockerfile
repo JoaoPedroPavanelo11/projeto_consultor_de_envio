@@ -21,6 +21,7 @@ COPY --from=dependencias /app/node_modules node_modules
 COPY --from=compilacao /app/api/dist api/dist
 COPY --from=compilacao /app/web/dist web/dist
 COPY api/migrations api/migrations
+COPY api/dados api/dados
 # Os arquivos são do root e o app roda como "node": ele não consegue alterar o próprio código.
 USER node
 EXPOSE 3000

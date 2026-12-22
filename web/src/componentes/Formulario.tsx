@@ -32,9 +32,9 @@ export function Formulario({ botao, aoEnviar, children, perigo, extra }: Props) 
       }}
     >
       {children}
-      {erro && <p className="text-carimbo" role="alert">{erro}</p>}
+      {erro && <p className="font-medium text-carimbo" role="alert">{erro}</p>}
       <div className="flex flex-wrap gap-3">
-        <button className={`botao text-white ${perigo ? 'bg-carimbo hover:bg-carimbo/90' : 'bg-tinta hover:bg-tinta/90'}`} disabled={enviando}>
+        <button className={perigo ? 'botao-forte' : 'botao-principal'} disabled={enviando}>
           {enviando ? 'Aguarde…' : botao}
         </button>
         {extra}

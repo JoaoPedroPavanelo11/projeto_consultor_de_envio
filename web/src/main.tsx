@@ -1,5 +1,4 @@
-import '@fontsource-variable/archivo';
-import '@fontsource/dm-mono/500.css';
+import '@fontsource-variable/archivo/wdth.css';
 import './index.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

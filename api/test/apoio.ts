@@ -1,6 +1,8 @@
+import { gzipSync } from 'node:zlib';
 import request from 'supertest';
 import { criarApp } from '../src/app.js';
 import type { Contexto } from '../src/modules/auth/contexto.js';
+import { importarLugares } from '../src/modules/lugares/importar.js';
 import { criarBanco, type Banco } from '../src/shared/banco.js';
 import type { Mensagem } from '../src/shared/correio.js';
 import { migrar } from '../src/shared/migrar.js';
@@ -46,7 +48,7 @@ export const appDeTeste = (banco: Banco, { limites, ...opcoes }: Opcoes = {}, ct
       emailsPorDia: 1000,
       ...ctx,
     },
-    { ...opcoes, limites: { geral: 10_000, loginFalho: 1000, emails: 1000, contasNovas: 1000, codigos: 1000, ...limites } },
+    { ...opcoes, limites: { geral: 10_000, loginFalho: 1000, emails: 1000, contasNovas: 1000, codigos: 1000, viagens: 1000, ...limites } },
   );
 
 /** Um navegador no próprio site: guarda cookies e manda Sec-Fetch-Site. */
@@ -64,3 +66,20 @@ export async function novaConta(app: App, dados = ana) {
   const { body } = await agente.post('/api/auth/cadastro/concluir').send({ ...dados, token: ultimoToken() }).expect(201);
   return { agente, id: body.usuario.id as string };
 }
+
+/** Um mundo pequeno, no mesmo formato de dados/lugares.tsv.gz. */
+export const LUGARES = [
+  'E\tBR\t27\tSão Paulo',
+  'E\tFR\t11\tÎle-de-France',
+  'E\tGB\tENG\tInglaterra',
+  'C\t1\tBR\t27\tBauru\t-22.3147\t-49.0606\t379297\tbauru',
+  'C\t2\tBR\t27\tJaú\t-22.2964\t-48.5578\t150252\tjahu|jau',
+  'C\t8\tBR\t27\tSão Paulo\t-23.5329\t-46.6395\t11904961\tsao paulo',
+  'C\t9\tBR\t27\tTaboão da Serra\t-23.6019\t-46.7526\t285570\ttaboao da serra',
+  'C\t3\tFR\t11\tParis\t48.8534\t2.3488\t2138551\tparis|parigi',
+  'C\t4\tFR\t\tParigné\t48.4278\t-1.1903\t1400\tparigne',
+  'C\t5\tGB\tENG\tLondres\t51.5085\t-0.1257\t8961989\tlondon|londres',
+  'C\t6\tFJ\t\tLambasa\t-16.4332\t179.3645\t24187\tlambasa',
+  'C\t7\tWS\t\tApia\t-13.8333\t-171.7667\t40407\tapia',
+];
+export const carregarLugares = (banco: Banco, linhas = LUGARES) => importarLugares(banco, gzipSync(linhas.join('\n')));

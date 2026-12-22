@@ -1,10 +1,13 @@
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
+
+export const Rotulo = ({ children, htmlFor }: { children: ReactNode; htmlFor?: string }) =>
+  htmlFor ? <label htmlFor={htmlFor} className="mb-1 block font-semibold">{children}</label> : <span className="mb-1 block font-semibold">{children}</span>;
 
 export function Campo({ rotulo, dica, ...props }: { rotulo: string; dica?: string } & ComponentProps<'input'>) {
   return (
     <label className="block">
-      <span className="font-medium">{rotulo}</span>
-      <input {...props} required className="mt-1 block min-h-11 w-full rounded-md border border-apagado/60 bg-folha px-3 text-base" />
+      <Rotulo>{rotulo}</Rotulo>
+      <input {...props} required className="caixa" />
       {dica && <span className="mt-1 block text-sm text-apagado">{dica}</span>}
     </label>
   );
