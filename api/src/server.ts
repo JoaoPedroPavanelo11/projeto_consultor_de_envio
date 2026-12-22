@@ -7,6 +7,7 @@ import { criarBanco } from './shared/banco.js';
 import { lerConfig } from './shared/config.js';
 import { criarCorreio } from './shared/correio.js';
 import { exigirMigrado, migrar } from './shared/migrar.js';
+import { criarRedis } from './shared/redis.js';
 import { registrar } from './shared/registro.js';
 
 const config = lerConfig();
@@ -22,9 +23,10 @@ const limpar = () =>
 await limpar();
 setInterval(limpar, 60 * 60 * 1000).unref();
 
+const redis = config.redisUrl ? criarRedis(config.redisUrl) : undefined;
 const app = criarApp(
   { ...config, banco, correio: criarCorreio(config.smtpUrl, config.remetente), senhaVazada: consultarVazamentos },
-  { ...config, pastaDoSite: config.producao ? fileURLToPath(new URL('../../web/dist', import.meta.url)) : undefined },
+  { ...config, redis, pastaDoSite: config.producao ? fileURLToPath(new URL('../../web/dist', import.meta.url)) : undefined },
 );
 const servidor = app.listen(config.porta, (erro) => {
   if (erro) throw erro;
@@ -38,6 +40,9 @@ servidor.headersTimeout = 10_000;
 for (const sinal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(sinal, () => {
     registrar('INFO', 'app_encerrando');
-    servidor.close(() => void banco.end());
+    servidor.close(() => {
+      redis?.destroy();
+      void banco.end();
+    });
   });
 }

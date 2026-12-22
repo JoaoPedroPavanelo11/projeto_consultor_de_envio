@@ -43,7 +43,11 @@ function acessos(ponto: Ponto): { aeroporto: Aeroporto; modo: Modo; km: number }
   const proximos = AEROPORTOS.map((aeroporto) => ({ aeroporto, km: distanciaKm(ponto, aeroporto) }))
     .sort((a, b) => a.km - b.km)
     .slice(0, 3 * VIZINHOS);
-  const porEstrada = proximos.filter((p) => p.km <= ACESSO_MAX_KM && temEstrada(ponto, p.aeroporto)).slice(0, VIZINHOS);
+  const porEstrada: typeof proximos = [];
+  for (const p of proximos) {
+    if (p.km > ACESSO_MAX_KM || porEstrada.length === VIZINHOS) break;
+    if (temEstrada(ponto, p.aeroporto)) porEstrada.push(p);
+  }
   return porEstrada.length
     ? porEstrada.map((p) => ({ ...p, modo: 'caminhao' as const }))
     : proximos.slice(0, VIZINHOS).map((p) => ({ ...p, modo: 'barco' as const }));

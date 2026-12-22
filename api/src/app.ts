@@ -10,13 +10,14 @@ import { rotasViagens } from './modules/viagens/rotas.js';
 import { ErroHttp, tratarErros } from './shared/erros.js';
 import { criarLimitadores, LIMITES_PADRAO, type Limites } from './shared/limites.js';
 import { exigirMesmaOrigem } from './shared/origem.js';
+import type { Redis } from './shared/redis.js';
 import { servirSite } from './shared/site.js';
 
-type Opcoes = { producao?: boolean; trustProxy?: number; limites?: Partial<Limites>; pastaDoSite?: string };
+type Opcoes = { producao?: boolean; trustProxy?: number; limites?: Partial<Limites>; pastaDoSite?: string; redis?: Redis };
 
-export function criarApp(ctx: Contexto, { producao = false, trustProxy = 0, limites, pastaDoSite }: Opcoes = {}) {
+export function criarApp(ctx: Contexto, { producao = false, trustProxy = 0, limites, pastaDoSite, redis }: Opcoes = {}) {
   const app = express();
-  const limitar = criarLimitadores({ ...LIMITES_PADRAO, ...limites });
+  const limitar = criarLimitadores({ ...LIMITES_PADRAO, ...limites }, redis);
   const auth = criarAuth(ctx, limitar, producao);
 
   app.set('trust proxy', trustProxy);

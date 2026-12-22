@@ -15,15 +15,20 @@ export function distanciaKm(a: Ponto, b: Ponto): number {
   return 2 * RAIO_KM * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-/** Ponto a uma fração (0 a 1) do caminho mais curto entre A e B, o arco de círculo máximo. */
-export function pontoNoArco(a: Ponto, b: Ponto, fracao: number): Ponto {
+const vetor = ({ lat, lon }: Ponto) => [Math.cos(rad(lat)) * Math.cos(rad(lon)), Math.cos(rad(lat)) * Math.sin(rad(lon)), Math.sin(rad(lat))] as const;
+
+/** O caminho mais curto entre A e B (arco de círculo máximo): recebe uma fração, de 0 a 1, e devolve o ponto. */
+export function arco(a: Ponto, b: Ponto): (fracao: number) => Ponto {
   const angulo = distanciaKm(a, b) / RAIO_KM;
-  if (angulo < 1e-9) return { ...a };
-  const [pesoA, pesoB] = [Math.sin((1 - fracao) * angulo) / Math.sin(angulo), Math.sin(fracao * angulo) / Math.sin(angulo)];
-  const x = pesoA * Math.cos(rad(a.lat)) * Math.cos(rad(a.lon)) + pesoB * Math.cos(rad(b.lat)) * Math.cos(rad(b.lon));
-  const y = pesoA * Math.cos(rad(a.lat)) * Math.sin(rad(a.lon)) + pesoB * Math.cos(rad(b.lat)) * Math.sin(rad(b.lon));
-  const z = pesoA * Math.sin(rad(a.lat)) + pesoB * Math.sin(rad(b.lat));
-  return { lat: graus(Math.atan2(z, Math.hypot(x, y))), lon: graus(Math.atan2(y, x)) };
+  if (angulo < 1e-9) return () => ({ lat: a.lat, lon: a.lon });
+  const [ax, ay, az] = vetor(a);
+  const [bx, by, bz] = vetor(b);
+  return (fracao) => {
+    const pesoA = Math.sin((1 - fracao) * angulo) / Math.sin(angulo);
+    const pesoB = Math.sin(fracao * angulo) / Math.sin(angulo);
+    const [x, y, z] = [pesoA * ax + pesoB * bx, pesoA * ay + pesoB * by, pesoA * az + pesoB * bz];
+    return { lat: graus(Math.atan2(z, Math.hypot(x, y))), lon: graus(Math.atan2(y, x)) };
+  };
 }
 
 // Mapa de bits da Terra: 1 = terra, 0 = mar, uma célula a cada 0,1 grau (uns 11 km).
@@ -44,9 +49,10 @@ const PASSO_KM = 5;
 /** O maior trecho seguido de mar no caminho direto entre A e B. */
 export function maiorTravessiaKm(a: Ponto, b: Ponto): number {
   const passos = Math.ceil(distanciaKm(a, b) / PASSO_KM);
+  const caminho = arco(a, b);
   let maior = 0, atual = 0;
   for (let i = 1; i < passos; i++) {
-    atual = emTerra(pontoNoArco(a, b, i / passos)) ? 0 : atual + PASSO_KM;
+    atual = emTerra(caminho(i / passos)) ? 0 : atual + PASSO_KM;
     maior = Math.max(maior, atual);
   }
   return maior;

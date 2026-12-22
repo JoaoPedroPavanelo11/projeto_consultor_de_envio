@@ -1,5 +1,5 @@
 import type { Cidade } from '../lugares/repositorio.js';
-import { distanciaKm, pontoNoArco, type Ponto } from './geografia.js';
+import { arco, distanciaKm, type Ponto } from './geografia.js';
 import { calcularRota, HORAS_NO_AEROPORTO, type Modo } from './rota.js';
 
 /** Duração da animação na velocidade 1x. */
@@ -51,7 +51,7 @@ export function simular(origem: Cidade, destino: Ponto, cidadeDoDestino: Cidade)
   const ultima = pernas.at(-1)!;
   const entrega = Math.min(ENTREGA_KM, ultima.km / 2);
   const fracaoDaEntrega = ultima.km ? entrega / ultima.km : 0;
-  const centro = pontoNoArco(ultima.para, ultima.de, fracaoDaEntrega);
+  const centro = arco(ultima.para, ultima.de)(fracaoDaEntrega);
 
   let pais = origem.pais;
   const alfandega = (onde: Ponto, novo: string, lugar: string) => {

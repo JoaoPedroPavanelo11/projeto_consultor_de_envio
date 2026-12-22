@@ -1,4 +1,6 @@
 import { rateLimit } from 'express-rate-limit';
+import { contagemCompartilhada } from './contagem.js';
+import type { Redis } from './redis.js';
 import { registrarPedido } from './registro.js';
 
 export type Limites = {
@@ -20,12 +22,10 @@ export const LIMITES_PADRAO: Limites = { geral: 300, loginFalho: 10, emails: 10,
 
 const MINUTO = 60_000;
 
-// A contagem fica na memória de cada cópia do app. Com várias cópias, o limite
-// real é multiplicado; o Redis (etapa 4) passa a guardar essa contagem. O
-// bloqueio por conta (modules/auth/tentativas.ts) e as cotas de e-mail
-// (shared/cotas.ts) já ficam no banco.
-const criar = (nome: string, opcoes: Parameters<typeof rateLimit>[0]) =>
+const criar = (redis: Redis | undefined, nome: string, opcoes: Parameters<typeof rateLimit>[0]) =>
   rateLimit({
+    // Sem Redis, cada cópia do app conta na própria memória, e o limite real é multiplicado por elas.
+    store: redis && contagemCompartilhada(redis, `limite:${nome}:`),
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     handler: (req, res) => {
@@ -35,13 +35,13 @@ const criar = (nome: string, opcoes: Parameters<typeof rateLimit>[0]) =>
     ...opcoes,
   });
 
-export const criarLimitadores = (limites: Limites) => ({
-  geral: criar('geral', { windowMs: MINUTO, limit: limites.geral }),
-  loginFalho: criar('loginFalho', { windowMs: 15 * MINUTO, limit: limites.loginFalho, skipSuccessfulRequests: true }),
-  emails: criar('emails', { windowMs: 60 * MINUTO, limit: limites.emails }),
-  contasNovas: criar('contasNovas', { windowMs: 60 * MINUTO, limit: limites.contasNovas }),
-  codigos: criar('codigos', { windowMs: MINUTO, limit: limites.codigos, keyGenerator: (_req, res) => res.locals.usuario.id }),
-  viagens: criar('viagens', { windowMs: MINUTO, limit: limites.viagens, keyGenerator: (_req, res) => res.locals.usuario.id }),
+export const criarLimitadores = (limites: Limites, redis?: Redis) => ({
+  geral: criar(redis, 'geral', { windowMs: MINUTO, limit: limites.geral }),
+  loginFalho: criar(redis, 'loginFalho', { windowMs: 15 * MINUTO, limit: limites.loginFalho, skipSuccessfulRequests: true }),
+  emails: criar(redis, 'emails', { windowMs: 60 * MINUTO, limit: limites.emails }),
+  contasNovas: criar(redis, 'contasNovas', { windowMs: 60 * MINUTO, limit: limites.contasNovas }),
+  codigos: criar(redis, 'codigos', { windowMs: MINUTO, limit: limites.codigos, keyGenerator: (_req, res) => res.locals.usuario.id }),
+  viagens: criar(redis, 'viagens', { windowMs: MINUTO, limit: limites.viagens, keyGenerator: (_req, res) => res.locals.usuario.id }),
 });
 
 export type Limitadores = ReturnType<typeof criarLimitadores>;

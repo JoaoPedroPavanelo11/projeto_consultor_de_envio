@@ -57,6 +57,17 @@ gcloud secrets create smtp-url --data-file=- --project $PROJETO
 openssl rand -base64 32 | tr -d '\n' | gcloud secrets create chave-segredos --data-file=- --project $PROJETO
 ```
 
+O Redis é opcional: sem ele, cada uma das até 3 cópias do app conta os limites por IP sozinha. Para usar, crie um banco gratuito no Upstash, na mesma região, e guarde a URL `rediss://`:
+
+```bash
+gcloud secrets create redis-url --data-file=- --project $PROJETO
+```
+```bash
+gcloud secrets add-iam-policy-binding redis-url --member serviceAccount:rastreio-app@$PROJETO.iam.gserviceaccount.com --role roles/secretmanager.secretAccessor --project $PROJETO
+```
+
+Na hora de publicar, acrescente `COM_REDIS=sim` antes do comando.
+
 O valor de `database-url-app` é a mesma URL do Neon, com o usuário `rastreio_app` e uma senha nova, criados no passo 5. Se `chave-segredos` for perdida ou trocada, quem ativou a verificação em duas etapas só entra com um código de reserva.
 
 Cada conta lê só os segredos que usa:
@@ -70,7 +81,7 @@ gcloud secrets add-iam-policy-binding database-url-dona --member serviceAccount:
 
 ### 5. Primeira migração e usuário restrito
 
-Na sua máquina, com a URL da conta dona:
+A migração também carrega as 170 mil cidades (uns 80 MB no banco). Na sua máquina, com a URL da conta dona:
 
 ```bash
 npm ci && npm run build
@@ -106,6 +117,7 @@ APP_URL=https://rastreio-NUMERO.southamerica-east1.run.app EMAIL_REMETENTE='Rota
 | O que indica | Busca |
 |---|---|
 | Erro no app | `jsonPayload.evento="erro_interno"` |
+| Redis fora do ar | `jsonPayload.evento="redis_indisponivel"` |
 | E-mails parados | `jsonPayload.evento=("envio_de_email_falhou" OR "cota_de_emails_esgotada")` |
 | Ataque ao login | `jsonPayload.evento="login_recusado"`, com muitas ocorrências em poucos minutos |
 

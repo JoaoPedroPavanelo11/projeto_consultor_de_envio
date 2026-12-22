@@ -24,6 +24,10 @@ jobs:
           POSTGRES_DB: rastreio_teste
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U rastreio" --health-interval 3s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 3s --health-retries 10
     steps:
       # Ações fixadas pelo commit: uma tag pode ser trocada por código malicioso.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -68,6 +72,7 @@ jobs:
         run: |
           docker run --rm --network host -e DATABASE_URL="$URL_DONA" rastreio node api/dist/migrar.js
           psql "$URL_DONA" -v ON_ERROR_STOP=1 -v senha=app -f deploy/usuario-do-app.sql
+          test "$(psql postgres://rastreio_app:app@localhost:5432/rastreio -Atc 'SELECT count(*) > 150000 FROM cidades')" = t
       - name: Subir em modo produção
         run: |
           docker run -d --name app --network host \
