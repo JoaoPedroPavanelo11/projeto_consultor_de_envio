@@ -1,10 +1,15 @@
 import { useCallback, useState } from 'react';
-import { api, ErroApi, mensagemDe, type Cidade, type Ponto, type Viagem } from '../api';
+import { api, ErroApi, mensagemDe, type Cidade, type Modalidade, type Ponto, type Viagem } from '../api';
 import { Cabecalho, Link } from '../componentes/Cabecalho';
 import { EscolherCidade } from '../componentes/EscolherCidade';
 import { CodigoGigante, Etiqueta, papelDo } from '../componentes/Etiqueta';
 
 export type Destino = { tipo: 'nenhum' } | { tipo: 'procurando' } | { tipo: 'gps'; ponto: Ponto } | { tipo: 'cidade'; cidade: Cidade | null; motivo?: string };
+
+const MODALIDADES: { valor: Modalidade; nome: string; como: string }[] = [
+  { valor: 'expresso', nome: 'Expresso', como: 'Vai de avião sempre que ajuda. Leva poucos dias.' },
+  { valor: 'economico', nome: 'Econômico', como: 'Vai de caminhão e navio. Pode levar semanas.' },
+];
 
 /** 2 casas decimais são cerca de 1 km: a posição exata nem sai do navegador. */
 const arredondar = (v: number) => Math.round(v * 100) / 100;
@@ -18,6 +23,7 @@ type Props = { codigo: string; destino: Destino; aoMudarDestino: (destino: Desti
 
 export function Preparar({ codigo, destino, aoMudarDestino: setDestino, aoLocalizar, aoVoltar, aoSair }: Props) {
   const [origem, setOrigem] = useState<Cidade | null>(null);
+  const [modalidade, setModalidade] = useState<Modalidade>('expresso');
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
 
@@ -46,7 +52,7 @@ export function Preparar({ codigo, destino, aoMudarDestino: setDestino, aoLocali
     setErro('');
     setEnviando(true);
     try {
-      aoLocalizar(await api.localizar({ codigo, origem: origem.id, destino: destino.tipo === 'gps' ? destino.ponto : { cidade: destino.cidade!.id } }));
+      aoLocalizar(await api.localizar({ codigo, origem: origem.id, destino: destino.tipo === 'gps' ? destino.ponto : { cidade: destino.cidade!.id }, modalidade }));
     } catch (e) {
       falhar(e);
       setEnviando(false);
@@ -79,7 +85,7 @@ export function Preparar({ codigo, destino, aoMudarDestino: setDestino, aoLocali
                   </button>
                   <Link onClick={() => setDestino({ tipo: 'cidade', cidade: null })}>Escolher minha cidade</Link>
                 </div>
-                <p className="mt-3 text-apagado">Usamos sua posição aproximada, de cerca de 1 km, só para desenhar a rota. Ela não fica guardada.</p>
+                <p className="mt-3 text-apagado">Usamos sua posição aproximada, de cerca de 1 km. Nosso servidor a envia ao OSRM, que acha as ruas, sem dizer quem é você. Ela não fica guardada.</p>
               </>
             )}
             {destino.tipo === 'gps' && (
@@ -96,6 +102,21 @@ export function Preparar({ codigo, destino, aoMudarDestino: setDestino, aoLocali
               </>
             )}
           </div>
+
+          <fieldset className="mt-10">
+            <legend className="titulo text-3xl">Como ele vai?</legend>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {MODALIDADES.map(({ valor, nome, como }) => (
+                <label key={valor} className="cursor-pointer rounded-[3px] border-2 border-tinta/35 p-3 transition-colors hover:border-tinta has-checked:border-tinta has-checked:bg-ceu has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-carimbo">
+                  <span className="flex items-center gap-2 font-semibold">
+                    <input type="radio" name="modalidade" className="size-4 accent-carimbo" checked={modalidade === valor} onChange={() => setModalidade(valor)} />
+                    {nome}
+                  </span>
+                  <span className="mt-1 block text-sm">{como}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
 
           {erro && <p className="mt-6 font-medium text-carimbo" role="alert">{erro}</p>}
           <button className="botao-forte mt-8 w-full text-lg sm:w-auto sm:px-8" disabled={enviando}>{enviando ? 'Calculando a rota…' : 'Localizar pacote'}</button>

@@ -1,9 +1,9 @@
 import type { Executor } from '../../shared/banco.js';
 
 export type Estado = { codigo: string; nome: string };
-export type Cidade = { id: number; nome: string; estado: string | null; pais: string; lat: number; lon: number };
+export type Cidade = { id: number; nome: string; estado: string | null; pais: string; lat: number; lon: number; fuso: string };
 
-const CIDADE = 'c.id, c.nome, e.nome AS estado, c.pais, c.lat, c.lon';
+const CIDADE = 'c.id, c.nome, e.nome AS estado, c.pais, c.lat, c.lon, c.fuso';
 const COM_ESTADO = 'LEFT JOIN estados e ON e.pais = c.pais AND e.codigo = c.estado';
 
 /** Pula de um país para o próximo no índice, em vez de ler todas as cidades. */
@@ -57,11 +57,31 @@ export async function maioresPerto(db: Executor, lat: number, lon: number, limit
   return rows;
 }
 
+export type Vizinha = Cidade & { populacao: number };
+
 /** Candidatas por distância em graus, que o índice sabe ordenar; quem chama refaz a conta em km. */
-export async function cidadesVizinhas(db: Executor, lat: number, lon: number, limite: number): Promise<(Cidade & { populacao: number })[]> {
-  const { rows } = await db.query<Cidade & { populacao: number }>(
+export async function cidadesVizinhas(db: Executor, lat: number, lon: number, limite: number): Promise<Vizinha[]> {
+  const { rows } = await db.query<Vizinha>(
     `SELECT ${CIDADE}, c.populacao FROM (SELECT * FROM cidades ORDER BY ponto <-> point($1, $2) LIMIT $3) c ${COM_ESTADO}`,
     [lon, lat, limite],
   );
   return rows;
+}
+
+/** As vizinhas de vários pontos numa consulta só. `grandes` são as de 100 mil habitantes ou mais. */
+export async function vizinhasDosPontos(db: Executor, pontos: { lat: number; lon: number }[], { quaisquer, grandes }: { quaisquer: number; grandes: number }): Promise<Vizinha[][]> {
+  const resultado: Vizinha[][] = pontos.map(() => []);
+  if (!pontos.length) return resultado;
+  const { rows } = await db.query<Vizinha & { ordem: number }>(
+    `SELECT p.ordem::int, ${CIDADE}, c.populacao
+     FROM unnest($1::float8[], $2::float8[]) WITH ORDINALITY AS p (lon, lat, ordem)
+     CROSS JOIN LATERAL (
+       (SELECT * FROM cidades ORDER BY ponto <-> point(p.lon, p.lat) LIMIT $3)
+       UNION ALL
+       (SELECT * FROM cidades WHERE populacao >= 100000 ORDER BY ponto <-> point(p.lon, p.lat) LIMIT $4)
+     ) c ${COM_ESTADO}`,
+    [pontos.map((p) => p.lon), pontos.map((p) => p.lat), quaisquer, grandes],
+  );
+  for (const { ordem, ...cidade } of rows) resultado[ordem - 1]!.push(cidade);
+  return resultado;
 }

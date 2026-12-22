@@ -44,6 +44,16 @@ export function emTerra({ lat, lon }: Ponto): boolean {
   return (mascara[i >> 3]! & (128 >> (i & 7))) !== 0;
 }
 
+// Que país ou que mar é este? Dois mapas seguidos, com uma célula a cada 0,25 grau.
+const regioes = gunzipSync(readFileSync(new URL('../../../dados/regioes.bin.gz', import.meta.url)));
+const nomes = JSON.parse(readFileSync(new URL('../../../dados/regioes.json', import.meta.url), 'utf8')) as { paises: (string | null)[]; mares: (string | null)[] };
+
+/** O país (sigla) em terra ou o nome do mar. Perto da costa, a célula é grande demais e podem vir os dois. */
+export function regiaoDe({ lat, lon }: Ponto): { pais: string | null; mar: string | null } {
+  const i = Math.min(719, Math.floor((90 - lat) * 4)) * 1440 + Math.min(1439, Math.floor((lon + 180) * 4));
+  return { pais: nomes.paises[regioes[i]!]!, mar: nomes.mares[regioes[1440 * 720 + i]!]! };
+}
+
 const PASSO_KM = 5;
 
 /** O maior trecho seguido de mar no caminho direto entre A e B. */

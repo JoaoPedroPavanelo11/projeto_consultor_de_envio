@@ -1,25 +1,32 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { Viagem as DadosDaViagem } from '../api';
 import { Link, Marca } from '../componentes/Cabecalho';
 import { corDoPapel, Etiqueta, papelDo } from '../componentes/Etiqueta';
-import { indiceDoTrecho, kmRestantes, seguir, visaoGeral } from '../mapa/camera';
+import { LinhaDoTempo } from '../componentes/LinhaDoTempo';
+import { chaveDaPlaca, Placa } from '../componentes/Placa';
+import { aoVivo, contarLugares } from '../mapa/aoVivo';
+import { kmRestantes, seguir, visaoGeral } from '../mapa/camera';
 import { Mapa } from '../mapa/Mapa';
+import { duracao, quando } from '../quando';
 
 const VELOCIDADES = [0.5, 1, 2] as const;
 const PAINEL = 400;
+/** No celular, a placa cobre esta parte de cima do mapa. */
+const PLACA = 80;
 const numero = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
+const comDecimal = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const quantosKm = (km: number) => (km < 10 ? `Falta${km >= 2 ? 'm' : ''} ${comDecimal.format(km)} km` : `Faltam ${numero.format(km)} km`);
 
-/** "3 h", "2 dias", "2 dias e 5 h" */
-function duracao(horas: number): string {
-  const total = Math.max(1, Math.round(horas));
-  const [dias, resto] = [Math.floor(total / 24), total % 24];
-  const emDias = dias && `${dias} ${dias === 1 ? 'dia' : 'dias'}`;
-  return [emDias, resto && `${resto} h`].filter(Boolean).join(' e ');
-}
+/** Um nome curto demais na tela não dá para ler: cada placa fica pelo menos este tempo. */
+const PLACA_MS = 900;
+/** Números que mudam 60 vezes por segundo viram um borrão. */
+const NUMEROS_MS = 120;
 
 /** No computador, o mapa ocupa a tela e fica centralizado no espaço que a etiqueta deixa livre. */
 const areaLivre = (largura: number, altura: number) =>
-  largura >= 1024 ? { x: PAINEL, y: 0, largura: largura - PAINEL, altura } : { x: 0, y: 0, largura, altura: altura - 24 };
+  largura >= 1024 ? { x: PAINEL, y: 0, largura: largura - PAINEL, altura } : { x: 0, y: PLACA, largura, altura: altura - 24 - PLACA };
+
+const contar = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
 export function Viagem({ viagem, aoVoltar, aoRepetir }: { viagem: DadosDaViagem; aoVoltar: () => void; aoRepetir: () => void }) {
   const { trechos, origem, destino, codigo } = viagem;
@@ -32,21 +39,39 @@ export function Viagem({ viagem, aoVoltar, aoRepetir }: { viagem: DadosDaViagem;
   const [tocando, setTocando] = useState(!semMovimento);
   const [velocidade, setVelocidade] = useState<(typeof VELOCIDADES)[number]>(1);
   const [seguindo, setSeguindo] = useState(!semMovimento);
-  const [indice, setIndice] = useState(() => indiceDoTrecho(trechos, tempo.current));
+  const [agora, setAgora] = useState(() => aoVivo(viagem, tempo.current));
+  const [acontecidos, setAcontecidos] = useState(0);
   const [entregue, setEntregue] = useState(semMovimento);
+  const lugares = useMemo(() => contarLugares(viagem), [viagem]);
   const barra = useRef<HTMLInputElement>(null);
   const falta = useRef<HTMLSpanElement>(null);
-  const lista = useRef<HTMLOListElement>(null);
+  const [velocimetro, rotuloDoSegundo, segundo, relogio] = [useRef<HTMLElement>(null), useRef<HTMLElement>(null), useRef<HTMLElement>(null), useRef<HTMLElement>(null)];
+  const visto = useRef({ placa: '', trecho: agora.trecho, trocou: 0, numeros: 0 });
 
-  const mostrar = useCallback(() => {
-    const t = tempo.current;
+  /** Só o que muda devagar passa pelo React; os números vão direto para a página. */
+  const mostrar = useCallback((naHora = false) => {
+    const t = tempo.current, chegou = t >= viagem.duracao, relogioDaTela = performance.now();
     if (barra.current) barra.current.value = String(t);
-    const chegou = t >= viagem.duracao;
-    if (falta.current) falta.current.textContent = chegou ? `${numero.format(viagem.km)} km percorridos` : `Faltam ${numero.format(kmRestantes(viagem, t))} km`;
-    setIndice(indiceDoTrecho(trechos, t));
+    const v = aoVivo(viagem, t);
+    const antes = visto.current;
+    if (naHora || chegou || relogioDaTela - antes.numeros > NUMEROS_MS) {
+      antes.numeros = relogioDaTela;
+      const escrever = (onde: RefObject<HTMLElement | null>, texto: string) => void (onde.current && (onde.current.textContent = texto));
+      escrever(falta, chegou ? `${numero.format(viagem.km)} km percorridos` : quantosKm(kmRestantes(viagem, t)));
+      escrever(velocimetro, v.kmh && !chegou ? `${numero.format(v.kmh)} km/h` : 'Parado');
+      escrever(rotuloDoSegundo, v.altitude === undefined ? 'Tempo restante' : 'Altitude');
+      escrever(segundo, v.altitude === undefined ? (chegou ? 'Entregue' : viagem.horas - v.horas < 1 ? 'Menos de 1 h' : duracao(viagem.horas - v.horas)) : `${numero.format(v.altitude)} m`);
+      escrever(relogio, quando(viagem, v.horas, v.fuso));
+    }
+    const placa = chaveDaPlaca(v);
+    if (placa !== antes.placa && (naHora || chegou || v.trecho !== antes.trecho || relogioDaTela - antes.trocou > PLACA_MS)) {
+      visto.current = { ...antes, placa, trecho: v.trecho, trocou: relogioDaTela };
+      setAgora(v);
+    }
+    setAcontecidos(v.trecho.eventos.filter((e) => e.horas <= v.horas + 1e-6).length);
     setEntregue(chegou);
-  }, [trechos, viagem]);
-  useEffect(mostrar, [mostrar]);
+  }, [viagem]);
+  useEffect(() => mostrar(true), [mostrar]);
 
   const avancar = useCallback(
     (segundos: number) => {
@@ -61,18 +86,13 @@ export function Viagem({ viagem, aoVoltar, aoRepetir }: { viagem: DadosDaViagem;
 
   function irPara(t: number) {
     tempo.current = t;
-    mostrar();
+    mostrar(true);
   }
 
-  // Na lista longa, mantém o trecho atual à vista, sem rolar a página inteira.
-  useEffect(() => {
-    const caixa = lista.current, item = caixa?.children[indice] as HTMLElement | undefined;
-    if (caixa && item) caixa.scrollTop = item.offsetTop - caixa.clientHeight / 3;
-  }, [indice]);
-
-  const agora = trechos[indice]!;
-  const titulo = entregue ? 'Entregue' : agora.titulo;
-  const onde = entregue ? `${destino.cidade.nome}, em ${duracao(viagem.horas)}` : agora.lugar;
+  const indice = trechos.indexOf(agora.trecho);
+  const passando = agora.passagem ? agora.trecho.passagens.indexOf(agora.passagem) : -1;
+  const titulo = entregue ? 'Entregue' : agora.trecho.titulo;
+  const onde = entregue ? `${destino.cidade.nome}, em ${duracao(viagem.horas)}` : agora.trecho.lugar;
 
   return (
     <div className="lg:h-svh">
@@ -80,20 +100,34 @@ export function Viagem({ viagem, aoVoltar, aoRepetir }: { viagem: DadosDaViagem;
         className="sticky top-0 h-[46svh] lg:fixed lg:inset-0 lg:h-auto"
         viagem={viagem} tempo={tempo} quadro={quadro} cor={cor} area={areaLivre} detalhe aoAvancar={avancar} andando={tocando}
         descricao={`Mapa da rota de ${origem.nome} até ${destino.cidade.nome}. As etapas estão na lista.`}
-      />
-      <main className="relative z-10 -mt-6 px-4 pb-8 lg:mt-0 lg:flex lg:h-full lg:w-[400px] lg:flex-col lg:p-5">
-        <Etiqueta papel={papel} className="mx-auto max-w-lg lg:flex lg:min-h-0 lg:w-full lg:flex-col [&>.etiqueta]:lg:flex [&>.etiqueta]:lg:min-h-0 [&>.etiqueta]:lg:flex-col">
+      >
+        {!entregue && <Placa agora={agora} />}
+      </Mapa>
+      <main className="relative z-10 -mt-6 px-4 pb-8 lg:mt-0 lg:flex lg:h-full lg:w-[400px] lg:flex-col lg:p-5 baixa:p-3">
+        <Etiqueta papel={papel} className="mx-auto max-w-lg lg:flex lg:min-h-0 lg:w-full lg:flex-col [&>.etiqueta]:lg:flex [&>.etiqueta]:lg:min-h-0 [&>.etiqueta]:lg:flex-col [&>.etiqueta]:lg:overflow-y-auto [&>.etiqueta>*]:lg:shrink-0 [&>.etiqueta]:baixa:pb-3 [&>.etiqueta]:baixa:[--furo:23px]">
           <h1 className="font-semibold">De {origem.nome} para {destino.cidade.nome}</h1>
-          <p className="text-sm">Código {codigo}</p>
+          <p className="text-sm">Código {codigo}, {viagem.modalidade === 'economico' ? 'econômico' : 'expresso'}</p>
 
-          <div className="mt-3 min-h-[7.25rem]" aria-live="polite">
-            {entregue ? <p className="carimbo mt-2 mb-3 text-5xl">{titulo}</p> : <p className="titulo text-[2.75rem]">{titulo}</p>}
-            <p className="mt-1">{onde}</p>
+          <div className="mt-3 min-h-[5.25rem] baixa:mt-1 baixa:min-h-0" aria-live="polite">
+            {entregue ? <p className="carimbo mt-2 mb-3 text-5xl baixa:mb-2 baixa:text-3xl">{titulo}</p> : <p className="titulo text-[2.75rem] baixa:text-4xl">{titulo}</p>}
+            <p className="mt-1 baixa:mt-0">{onde}</p>
+            {entregue && (
+              <p className="text-sm">
+                Passou por {contar(lugares.paises, 'país', 'países')}, {contar(lugares.estados, 'estado', 'estados')} e {contar(lugares.cidades, 'cidade', 'cidades')}.
+              </p>
+            )}
           </div>
+
+          <dl className="painel">
+            <div><dt>Velocidade</dt><dd ref={velocimetro} /></div>
+            <div><dt ref={rotuloDoSegundo}>Tempo restante</dt><dd ref={segundo} /></div>
+            <div><dt>Hora no local</dt><dd ref={relogio} /></div>
+            <div><dt>{entregue ? 'Chegou' : 'Chegada prevista'}</dt><dd>{quando(viagem, viagem.horas, destino.cidade.fuso)}</dd></div>
+          </dl>
 
           <input
             ref={barra} type="range" min={0} max={viagem.duracao} step={0.1} defaultValue={tempo.current}
-            className="mt-2 h-11 w-full cursor-pointer" aria-label="Momento da viagem" aria-valuetext={`${titulo}, ${onde}`}
+            className="mt-2 h-11 w-full shrink-0 cursor-pointer baixa:mt-0 baixa:h-9" aria-label="Momento da viagem" aria-valuetext={`${titulo}, ${onde}`}
             onChange={(e) => irPara(Number(e.target.value))}
           />
           <p className="flex justify-between gap-4 text-sm">
@@ -101,7 +135,7 @@ export function Viagem({ viagem, aoVoltar, aoRepetir }: { viagem: DadosDaViagem;
             <span>{duracao(viagem.horas)} de viagem</span>
           </p>
 
-          <div className="mt-3 flex flex-wrap items-center gap-2">
+          <div className="mt-3 flex flex-wrap items-center gap-2 baixa:mt-2">
             <button className="botao-principal min-w-28" onClick={() => { if (entregue) irPara(0); setTocando(!tocando); if (entregue) setSeguindo(!semMovimento); }}>
               {tocando ? 'Pausar' : entregue ? 'Ver de novo' : 'Continuar'}
             </button>
@@ -117,26 +151,10 @@ export function Viagem({ viagem, aoVoltar, aoRepetir }: { viagem: DadosDaViagem;
           </div>
           <div className="mt-1"><Link onClick={() => setSeguindo(!seguindo)}>{seguindo ? 'Ver a rota inteira' : 'Seguir o carteiro'}</Link></div>
 
-          <div className="picote mt-3" />
-          <ol ref={lista} className="relative -mr-3 -ml-2 min-h-0 pt-3 pr-3 pl-2 lg:flex-1 lg:overflow-y-auto" aria-label="Etapas da viagem">
-            {trechos.map((t, i) => {
-              const estado = i < indice || entregue ? 'feito' : i === indice ? 'agora' : 'depois';
-              return (
-                <li key={i} aria-current={estado === 'agora' ? 'step' : undefined} className={`relative border-l-3 pb-4 pl-5 last:border-transparent last:pb-1 ${estado === 'feito' ? 'border-carimbo' : 'border-tinta/25'}`}>
-                  <span className={`absolute top-1 -left-[9px] size-[15px] rounded-full border-3 ${estado === 'depois' ? 'border-tinta/40 bg-folha' : estado === 'agora' ? 'border-carimbo bg-folha' : 'border-carimbo bg-carimbo'}`} />
-                  <button className="block w-full cursor-pointer text-left" onClick={() => irPara(t.inicio + 0.01)}>
-                    <span className="flex justify-between gap-3">
-                      <span className={estado === 'agora' ? 'font-bold' : 'font-semibold'}>{t.titulo}</span>
-                      <span className="shrink-0 text-sm tabular-nums">{i === 0 ? 'Início' : `após ${duracao(t.horasAntes)}`}</span>
-                    </span>
-                    <span className="block text-sm">{t.lugar}{t.km >= 1 && `, ${numero.format(t.km)} km`}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
+          <div className="picote mt-3 baixa:mt-1" />
+          <LinhaDoTempo viagem={viagem} indice={indice} entregue={entregue} acontecidos={acontecidos} passando={passando} irPara={irPara} />
           <div className="picote" />
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 baixa:mt-1">
             <Link onClick={aoRepetir}>Mudar a origem</Link>
             <Link onClick={aoVoltar}>Meus códigos</Link>
           </div>
@@ -151,9 +169,11 @@ export function Viagem({ viagem, aoVoltar, aoRepetir }: { viagem: DadosDaViagem;
   );
 }
 
+const Fonte = ({ href, children }: { href: string; children: string }) => <a className="underline" href={href} target="_blank" rel="noreferrer">{children}</a>;
+
 const Creditos = () => (
   <span>
-    Simulação. Mapa: Natural Earth. Cidades:{' '}
-    <a className="underline" href="https://www.geonames.org" target="_blank" rel="noreferrer">GeoNames</a> (CC BY 4.0)
+    Simulação. Ruas: © <Fonte href="https://www.openstreetmap.org/copyright">OpenStreetMap</Fonte>, © <Fonte href="https://openmaptiles.org">OpenMapTiles</Fonte>. Mapa: Natural Earth. Cidades:{' '}
+    <Fonte href="https://www.geonames.org">GeoNames</Fonte> (CC BY 4.0)
   </span>
 );

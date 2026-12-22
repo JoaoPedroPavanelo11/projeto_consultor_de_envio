@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { Viagem } from '../api';
 import { Carteiro } from '../componentes/Carteiro';
 import { indiceDoTrecho, type Quadro } from './camera';
@@ -17,17 +17,19 @@ type Props = {
   andando?: boolean;
   descricao: string;
   className?: string;
+  /** O que fica por cima do mapa, como a placa da rua. */
+  children?: ReactNode;
 };
 
-export function Mapa({ viagem, tempo, quadro, cor, area, detalhe = false, aoAvancar, andando = false, descricao, className = '' }: Props) {
+export function Mapa({ viagem, tempo, quadro, cor, area, detalhe = false, aoAvancar, andando = false, descricao, className = '', children }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const marcador = useRef<HTMLDivElement>(null);
   const [indice, setIndice] = useState(0);
   const [falhou, setFalhou] = useState(false);
   const [tentativa, setTentativa] = useState(0);
   // O laço de desenho lê sempre as propriedades mais novas, sem precisar recomeçar.
-  const atual = useRef({ viagem, quadro, cor, area, aoAvancar });
-  useEffect(() => void (atual.current = { viagem, quadro, cor, area, aoAvancar }));
+  const atual = useRef({ viagem, quadro, cor, area, aoAvancar, andando });
+  useEffect(() => void (atual.current = { viagem, quadro, cor, area, aoAvancar, andando }));
 
   useEffect(() => {
     const tela = canvas.current!;
@@ -55,7 +57,7 @@ export function Mapa({ viagem, tempo, quadro, cor, area, detalhe = false, aoAvan
       if (!mudou && nova === assinatura) return;
       assinatura = nova;
       mudou = false;
-      const { x, y, visivel, angulo } = mapa.pintar({ quadro: q, viagem, tempo: t, cor, area: area?.(tela.clientWidth, tela.clientHeight), nomes: detalhe });
+      const { x, y, visivel, angulo } = mapa.pintar({ quadro: q, viagem, tempo: t, cor, area: area?.(tela.clientWidth, tela.clientHeight), nomes: detalhe, andando: atual.current.andando });
       if (!viagem || !marcador.current) return;
       setIndice(indiceDoTrecho(viagem.trechos, t));
       const voando = viagem.trechos[indiceDoTrecho(viagem.trechos, t)]!.modo === 'aviao';
@@ -80,6 +82,7 @@ export function Mapa({ viagem, tempo, quadro, cor, area, detalhe = false, aoAvan
       {viagem && (
         <div ref={marcador} className="marcador"><Carteiro modo={modo} andando={andando && modo !== 'parado'} /></div>
       )}
+      {children}
       {falhou && (
         <div className="absolute inset-0 grid place-content-center justify-items-center gap-3 p-6 text-center" role="alert">
           <p>O mapa não carregou. A viagem continua na lista ao lado.</p>

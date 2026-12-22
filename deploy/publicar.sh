@@ -9,7 +9,8 @@ cd "$(dirname "$0")/.."
 : "${EMAIL_REMETENTE:?defina EMAIL_REMETENTE}"
 REGIAO="${REGIAO:-southamerica-east1}"
 # Teto de cópias: limita a conta e as conexões com o banco (3 cópias x 10 = 30).
-MAX_COPIAS="${MAX_COPIAS:-3}"
+# Com o servidor público de trajetos, uma só: ele aceita 1 consulta por segundo no total.
+if [ -n "${OSRM_URL:-}" ]; then MAX_COPIAS="${MAX_COPIAS:-3}"; else MAX_COPIAS="${MAX_COPIAS:-1}"; fi
 
 if [ -n "$(git status --porcelain)" ]; then
   echo "Há mudanças sem commit. Publique só o que está no Git." >&2
@@ -32,10 +33,14 @@ segredos="DATABASE_URL=database-url-app:latest,SMTP_URL=smtp-url:latest,CHAVE_SE
 # Opcional: os limites por IP passam a valer para todas as cópias juntas.
 if [ "${COM_REDIS:-nao}" = sim ]; then segredos+=",REDIS_URL=redis-url:latest"; fi
 
+variaveis="TRUST_PROXY=1|DB_POOL_MAX=10|APP_URL=$APP_URL|EMAIL_REMETENTE=$EMAIL_REMETENTE"
+if [ -n "${OSRM_URL:-}" ]; then variaveis+="|OSRM_URL=$OSRM_URL"; fi
+if [ -n "${MAPA_URL:-}" ]; then variaveis+="|MAPA_URL=$MAPA_URL"; fi
+
 # O ^|^ troca o separador, para o remetente poder ter vírgula.
 gcloud run deploy rastreio "${comum[@]}" --image "$IMAGEM" \
   --service-account "rastreio-app@$PROJETO.iam.gserviceaccount.com" \
   --allow-unauthenticated --max-instances "$MAX_COPIAS" --min-instances 0 \
   --concurrency 80 --cpu 1 --memory 512Mi --timeout 30 \
-  --set-env-vars "^|^TRUST_PROXY=1|DB_POOL_MAX=10|APP_URL=$APP_URL|EMAIL_REMETENTE=$EMAIL_REMETENTE" \
+  --set-env-vars "^|^$variaveis" \
   --set-secrets "$segredos"

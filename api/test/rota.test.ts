@@ -7,7 +7,7 @@ import { arco, distanciaKm, emTerra, maiorTravessiaKm } from '../src/modules/via
 import { calcularRota } from '../src/modules/viagens/rota.js';
 import { DURACAO, simular } from '../src/modules/viagens/simulacao.js';
 
-const cidade = (nome: string, pais: string, lat: number, lon: number): Cidade => ({ id: 1, nome, pais, estado: null, lat, lon });
+const cidade = (nome: string, pais: string, lat: number, lon: number): Cidade => ({ id: 1, nome, pais, estado: null, lat, lon, fuso: 'UTC' });
 const bauru = cidade('Bauru', 'BR', -22.31, -49.06);
 const jau = cidade('Jaú', 'BR', -22.3, -48.56);
 const paris = cidade('Paris', 'FR', 48.85, 2.35);
@@ -72,7 +72,7 @@ describe('simulação', () => {
     ['a poucos quilômetros', bauru, { ...bauru, lat: -22.28 }],
     ['até um aeroporto', paris, cidade('Guarulhos', 'BR', -23.4313, -46.47)],
   ])('ocupa os 2 minutos sem buracos, com a entrega no fim: %s', (_nome, origem, destino) => {
-    const { trechos } = simular(origem, destino, destino);
+    const { trechos } = simular(origem, destino, destino, calcularRota(origem, destino));
     expect(trechos[0]).toMatchObject({ inicio: 0, horasAntes: 0, titulo: 'Postado' });
     expect(trechos.at(-1)).toMatchObject({ modo: 'carteiro', fim: DURACAO });
     expect(distanciaKm(trechos.at(-1)!.para, destino)).toBe(0);
@@ -88,7 +88,7 @@ describe('simulação', () => {
   });
 
   it('passa na alfândega uma vez, e só em viagem internacional', () => {
-    const alfandegas = (a: Cidade, b: Cidade) => simular(a, b, b).trechos.filter((t) => t.titulo === 'Na alfândega').length;
+    const alfandegas = (a: Cidade, b: Cidade) => simular(a, b, b, calcularRota(a, b)).trechos.filter((t) => t.titulo === 'Na alfândega').length;
     expect(alfandegas(paris, bauru)).toBe(1);
     expect(alfandegas(jau, bauru)).toBe(0);
     expect(alfandegas(cidade('Foz do Iguaçu', 'BR', -25.55, -54.59), cidade('Assunção', 'PY', -25.28, -57.63))).toBe(1);
