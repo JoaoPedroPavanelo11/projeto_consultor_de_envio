@@ -41,14 +41,18 @@ Monólito modular. Cada módulo separa rota HTTP, regra de negócio e banco.
 ```text
 api/src/modules/auth      contas, visitante e sessões
 api/src/modules/codigos   geração e listagem
-api/src/shared            banco, migrações, erros e limites
+api/src/shared            banco, migrações, erros, limites e registro
 api/migrations            SQL aplicado em ordem
 web/src                   telas em React
 ```
 
+## Segurança
+
+Revisado com base no OWASP Top 10:2025. O que está protegido, as escolhas e o que ainda falta estão em [SECURITY.md](SECURITY.md).
+
 ## Decisões técnicas
 
 - **Código único:** 12 caracteres sorteados com `crypto.randomInt` entre 32 (sem `0/O` e `1/I`). A chave primária no PostgreSQL barra repetições, mesmo com pedidos simultâneos; nesse caso, outro código é sorteado.
-- **Sessão no banco:** o app não guarda login em memória, então qualquer cópia atende qualquer usuário. O banco guarda só o hash do token, e o cookie é `HttpOnly`.
+- **Sessão no banco:** o app não guarda login em memória, então qualquer cópia atende qualquer usuário. O banco guarda só o hash do token, e o cookie é `HttpOnly` e `SameSite=Strict`.
 - **Senhas:** scrypt, com o mesmo tempo de resposta quando o e-mail não existe.
 - **Limite de requisições:** ainda contado na memória de cada cópia. É o primeiro candidato a ir para o Redis.

@@ -1,15 +1,6 @@
-import { useState, type ComponentProps, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { api, mensagemDe, type Usuario } from '../api';
-
-function Campo({ rotulo, dica, ...props }: { rotulo: string; dica?: string } & ComponentProps<'input'>) {
-  return (
-    <label className="block">
-      <span className="font-medium">{rotulo}</span>
-      <input {...props} required className="mt-1 block min-h-11 w-full rounded-md border border-apagado/60 bg-folha px-3 text-base" />
-      {dica && <span className="mt-1 block text-sm text-apagado">{dica}</span>}
-    </label>
-  );
-}
+import { Campo } from '../componentes/Campo';
 
 export function Entrada({ aoEntrar }: { aoEntrar: (usuario: Usuario) => void }) {
   const [criando, setCriando] = useState(false);
@@ -63,9 +54,9 @@ export function Entrada({ aoEntrar }: { aoEntrar: (usuario: Usuario) => void }) 
             name="senha"
             type="password"
             autoComplete={criando ? 'new-password' : 'current-password'}
-            minLength={criando ? 8 : undefined}
+            minLength={criando ? 15 : undefined}
             maxLength={128}
-            dica={criando ? 'Pelo menos 8 caracteres.' : undefined}
+            dica={criando ? 'Pelo menos 15 caracteres. Uma frase curta funciona bem.' : undefined}
           />
           <button className="botao w-full bg-tinta text-white hover:bg-tinta/90" disabled={enviando}>
             {criando ? 'Criar conta' : 'Entrar'}
