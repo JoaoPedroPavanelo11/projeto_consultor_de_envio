@@ -30,8 +30,11 @@ type Problema = [variavel: string, mensagem: string];
 
 function problemasDoBanco(url: string): Problema[] {
   const { hostname, searchParams } = new URL(url);
-  const semTls = !LOCAIS.has(hostname) && searchParams.get('sslmode') !== 'verify-full';
-  return semTls ? [['DATABASE_URL', 'precisa de sslmode=verify-full em produção']] : [];
+  const problemas: Problema[] = [];
+  if (!LOCAIS.has(hostname) && searchParams.get('sslmode') !== 'verify-full') problemas.push(['DATABASE_URL', 'precisa de sslmode=verify-full em produção']);
+  // O Neon oferece primeiro o endereço com PgBouncer, que recusa o tempo limite das consultas (statement_timeout).
+  if (hostname.includes('-pooler.')) problemas.push(['DATABASE_URL', 'precisa ser a conexão direta, sem "-pooler" no endereço']);
+  return problemas;
 }
 
 function problemasDeProducao(env: z.infer<typeof completo>): Problema[] {

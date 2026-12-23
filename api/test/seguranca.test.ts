@@ -9,6 +9,7 @@ import { limparExpirados } from '../src/modules/auth/repositorio.js';
 import type { Banco } from '../src/shared/banco.js';
 import { lerConfig } from '../src/shared/config.js';
 import { registrar } from '../src/shared/registro.js';
+import { prepararUsuarioDoApp } from '../src/shared/usuario-do-app.js';
 import { ana, appDeTeste, caixa, limpar, navegador, novaConta, novoVisitante, prepararBanco, ultimoToken, type App } from './apoio.js';
 
 let banco: Banco;
@@ -86,13 +87,18 @@ describe('A02 configuração', () => {
     for (const nome of ['TRUST_PROXY', 'APP_URL', 'SMTP_URL', 'EMAIL_REMETENTE', 'CHAVE_SEGREDOS'])
       expect(() => lerConfig({ ...seguro, [nome]: undefined })).toThrow(nome);
     for (const [nome, valor] of [
-      ['DATABASE_URL', 'postgres://u:segredo@db.exemplo/x'], ['SMTP_URL', 'smtp://u:segredo@smtp.exemplo'],
+      ['DATABASE_URL', 'postgres://u:segredo@db.exemplo/x'], ['DATABASE_URL', 'postgres://u:segredo@ep-x-pooler.db.exemplo/x?sslmode=verify-full'], ['SMTP_URL', 'smtp://u:segredo@smtp.exemplo'],
       ['APP_URL', 'http://segredo.exemplo'], ['CHAVE_SEGREDOS', 'segredo'],
     ] as const) {
       const ler = () => lerConfig({ ...seguro, [nome]: valor });
       expect(ler).toThrow(nome);
       expect(ler).not.toThrow(/segredo/);
     }
+  });
+
+  it('o usuário restrito do banco não pode ser a conta dona nem ficar sem senha', async () => {
+    const dona = (await banco.query<{ u: string }>('SELECT current_user AS u')).rows[0]!.u;
+    for (const credencial of [`${dona}:senha`, 'outro', '']) await expect(prepararUsuarioDoApp(banco, `postgres://${credencial}@db.exemplo/x`)).rejects.toThrow(/usuário próprio/);
   });
 
   it('o site só carrega os próprios arquivos, e a API continua fechada', async () => {
