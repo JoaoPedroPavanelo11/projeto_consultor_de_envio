@@ -86,6 +86,10 @@ describe('A02 configuração', () => {
     expect(lerConfig(seguro)).toMatchObject({ producao: true, trustProxy: 1, urlDoSite: 'https://site.exemplo' });
     for (const nome of ['TRUST_PROXY', 'APP_URL', 'SMTP_URL', 'EMAIL_REMETENTE', 'CHAVE_SEGREDOS'])
       expect(() => lerConfig({ ...seguro, [nome]: undefined })).toThrow(nome);
+    // Sem e-mail, só com a escolha explícita de não ter contas: esquecer a variável não pode desligar o cadastro.
+    const semEmail = { ...seguro, SMTP_URL: undefined, EMAIL_REMETENTE: undefined };
+    expect(lerConfig({ ...semEmail, CONTAS: 'nao' })).toMatchObject({ producao: true, contas: false });
+    expect(() => lerConfig({ ...semEmail, CONTAS: 'não' })).toThrow('CONTAS');
     for (const [nome, valor] of [
       ['DATABASE_URL', 'postgres://u:segredo@db.exemplo/x'], ['DATABASE_URL', 'postgres://u:segredo@ep-x-pooler.db.exemplo/x?sslmode=verify-full'], ['SMTP_URL', 'smtp://u:segredo@smtp.exemplo'],
       ['APP_URL', 'http://segredo.exemplo'], ['CHAVE_SEGREDOS', 'segredo'],
@@ -94,6 +98,18 @@ describe('A02 configuração', () => {
       expect(ler).toThrow(nome);
       expect(ler).not.toThrow(/segredo/);
     }
+  });
+
+  it('sem contas, as rotas de conta não existem e o visitante usa o resto', async () => {
+    const semContas = appDeTeste(banco, { contas: false });
+    await request(app).get('/api/auth/opcoes').expect(200, { contas: true });
+    await request(semContas).get('/api/auth/opcoes').expect(200, { contas: false });
+    const { agente } = await novoVisitante(semContas);
+    for (const rota of ['login', 'cadastro', 'cadastro/concluir', 'senha/esqueci', 'senha/redefinir', 'senha/trocar', '2fa/iniciar', '2fa/ativar', '2fa/desativar'])
+      await agente.post(`/api/auth/${rota}`).send({ email: ana.email, senha: ana.senha }).expect(404);
+    expect(caixa).toHaveLength(0);
+    await agente.post('/api/codigos').expect(201);
+    await agente.post('/api/auth/excluir-conta').expect(204);
   });
 
   it('o usuário restrito do banco não pode ser a conta dona nem ficar sem senha', async () => {

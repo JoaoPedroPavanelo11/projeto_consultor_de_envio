@@ -42,12 +42,15 @@ fi
 
 echo "4/5 E-mail e chave do app"
 if ! tem smtp-url; then
-  read -rp "  E-mail do Gmail que vai enviar as mensagens: " email
-  [[ "$email" =~ ^[^@[:space:]:/]+@[^@[:space:]:/]+$ ]] || parar "Esse e-mail não parece válido."
-  read -rsp "  Senha de app desse Gmail (não aparece na tela): " senha; echo
-  senha="${senha//[[:space:]]/}"
-  [[ "$senha" =~ ^[a-zA-Z]{16}$ ]] || parar "A senha de app tem 16 letras. A senha normal da conta não funciona aqui."
-  printf %s "smtps://${email/@/%40}:$senha@smtp.gmail.com:465" | guardar smtp-url
+  echo "  O e-mail é opcional. Sem ele, o site aceita só visitantes, sem cadastro."
+  read -rp "  Gmail que vai enviar as mensagens (ou só Enter para seguir sem e-mail): " email
+  if [ -n "$email" ]; then
+    [[ "$email" =~ ^[^@[:space:]:/]+@[^@[:space:]:/]+$ ]] || parar "Esse e-mail não parece válido."
+    read -rsp "  Senha de app desse Gmail (não aparece na tela): " senha; echo
+    senha="${senha//[[:space:]]/}"
+    [[ "$senha" =~ ^[a-zA-Z]{16}$ ]] || parar "A senha de app tem 16 letras. A senha normal da conta não funciona aqui."
+    printf %s "smtps://${email/@/%40}:$senha@smtp.gmail.com:465" | guardar smtp-url
+  fi
 fi
 tem chave-segredos || openssl rand -base64 32 | tr -d '\n' | guardar chave-segredos
 
@@ -56,7 +59,8 @@ permitir() {
   gc secrets add-iam-policy-binding "$2" --condition None --role roles/secretmanager.secretAccessor \
     --member "serviceAccount:$1@$PROJETO.iam.gserviceaccount.com" >/dev/null
 }
-for segredo in database-url-app smtp-url chave-segredos; do permitir rastreio-app "$segredo"; done
+for segredo in database-url-app chave-segredos; do permitir rastreio-app "$segredo"; done
+if tem smtp-url; then permitir rastreio-app smtp-url; fi
 for segredo in database-url-dona database-url-app; do permitir rastreio-migrar "$segredo"; done
 
 echo

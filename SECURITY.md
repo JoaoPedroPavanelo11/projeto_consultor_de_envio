@@ -9,7 +9,7 @@ Encontrou uma falha? Use **Security → Report a vulnerability** no GitHub em ve
 | Risco | O que o projeto faz |
 |---|---|
 | **A01** Controle de acesso | Toda rota nova exige login por padrão (`app.ts`). Consultas filtram pelo dono da sessão. Pedidos que alteram dados só são aceitos do próprio site (`Sec-Fetch-Site`, com `Origin` como reserva). Limite de pedidos por IP, compartilhado entre as cópias do app pelo Redis. |
-| **A02** Configuração | Cabeçalhos de segurança. CSP que só aceita arquivos do próprio site, inclusive no mapa de ruas, que a API repassa. Em produção, o app não sobe com configuração faltando ou sem TLS no banco e no e-mail. O usuário do banco não altera tabelas. |
+| **A02** Configuração | Cabeçalhos de segurança. CSP que só aceita arquivos do próprio site, inclusive no mapa de ruas, que a API repassa. Em produção, o app não sobe com configuração faltando (publicar sem e-mail exige `CONTAS=nao`, que desliga as rotas de conta) ou sem TLS no banco e no e-mail. O usuário do banco não altera tabelas. |
 | **A03** Cadeia de dependências | Versões travadas, pacotes sem scripts de instalação, auditoria e assinaturas no CI, Dependabot com 7 dias de espera. Imagem base do Docker fixada por digest. |
 | **A04** Criptografia | Senhas com scrypt (N=2^15, r=8, p=3). Token de sessão de 256 bits, guardado só como hash. Segredo do segundo fator cifrado com AES-256-GCM, com a chave fora do banco. Respostas da API nunca ficam em cache. |
 | **A05** Injeção | SQL só com parâmetros. Entradas validadas com Zod. O React escapa o que exibe. Os endereços dos serviços de mapa são fixos na configuração, e nenhum dado de quem usa escolhe para qual servidor a API liga (SSRF). |

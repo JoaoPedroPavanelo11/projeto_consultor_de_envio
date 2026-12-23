@@ -72,6 +72,7 @@ async function chamar<T>(metodo: 'GET' | 'POST', caminho: string, corpo?: unknow
 type RespostaUsuario = { usuario: Usuario };
 
 export const api = {
+  opcoes: () => chamar<{ contas: boolean }>('GET', '/auth/opcoes'),
   eu: () => chamar<RespostaUsuario>('GET', '/auth/eu'),
   entrar: (dados: { email: string; senha: string; codigo?: string }) =>
     chamar<RespostaUsuario | { precisaCodigo: true }>('POST', '/auth/login', dados),

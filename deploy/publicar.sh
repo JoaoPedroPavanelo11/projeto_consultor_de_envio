@@ -10,8 +10,12 @@ REGIAO="${REGIAO:-southamerica-east1}"
 if [ -z "${APP_URL:-}" ]; then
   APP_URL="https://rastreio-$(gcloud projects describe "$PROJETO" --format 'value(projectNumber)').$REGIAO.run.app"
 fi
+# Sem o segredo do e-mail, o site vai ao ar só com visitantes. É uma busca, e não um
+# "describe", para uma falha do gcloud parar aqui em vez de desligar as contas.
+com_email="$(gcloud secrets list --project "$PROJETO" --filter 'name ~ /smtp-url$' --format 'value(name)')"
+if [ -z "$com_email" ]; then echo "Sem e-mail configurado: publicando só com a entrada como visitante."; fi
 # Por padrão, o remetente é a própria conta que envia os e-mails.
-if [ -z "${EMAIL_REMETENTE:-}" ]; then
+if [ -n "$com_email" ] && [ -z "${EMAIL_REMETENTE:-}" ]; then
   conta="$(gcloud secrets versions access latest --secret smtp-url --project "$PROJETO" | sed -E 's#^smtps://([^:]+):.*#\1#; s/%40/@/')"
   EMAIL_REMETENTE="Rota do Carteiro <$conta>"
 fi
@@ -36,11 +40,17 @@ gcloud run jobs deploy rastreio-migrar "${comum[@]}" --image "$IMAGEM" \
   --set-secrets "DATABASE_URL=database-url-dona:latest,DATABASE_URL_DO_APP=database-url-app:latest"
 gcloud run jobs execute rastreio-migrar "${comum[@]}" --wait
 
-segredos="DATABASE_URL=database-url-app:latest,SMTP_URL=smtp-url:latest,CHAVE_SEGREDOS=chave-segredos:latest"
+segredos="DATABASE_URL=database-url-app:latest,CHAVE_SEGREDOS=chave-segredos:latest"
 # Opcional: os limites por IP passam a valer para todas as cópias juntas.
 if [ "${COM_REDIS:-nao}" = sim ]; then segredos+=",REDIS_URL=redis-url:latest"; fi
 
-variaveis="TRUST_PROXY=1|DB_POOL_MAX=10|APP_URL=$APP_URL|EMAIL_REMETENTE=$EMAIL_REMETENTE"
+variaveis="TRUST_PROXY=1|DB_POOL_MAX=10|APP_URL=$APP_URL"
+if [ -n "$com_email" ]; then
+  segredos+=",SMTP_URL=smtp-url:latest"
+  variaveis+="|EMAIL_REMETENTE=$EMAIL_REMETENTE"
+else
+  variaveis+="|CONTAS=nao"
+fi
 if [ -n "${OSRM_URL:-}" ]; then variaveis+="|OSRM_URL=$OSRM_URL"; fi
 if [ -n "${MAPA_URL:-}" ]; then variaveis+="|MAPA_URL=$MAPA_URL"; fi
 

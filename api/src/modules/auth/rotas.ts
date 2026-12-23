@@ -35,7 +35,7 @@ const corpo = {
   excluir: z.object({ senha: senhaAtual.optional() }),
 };
 
-export function criarAuth(ctx: Contexto, limitar: Limitadores, producao: boolean) {
+export function criarAuth(ctx: Contexto, limitar: Limitadores, { producao, contas }: { producao: boolean; contas: boolean }) {
   // __Host-: o navegador só aceita o cookie via HTTPS e deste domínio exato.
   const nomeDoCookie = producao ? '__Host-sessao' : 'sessao';
   const opcoes: CookieOptions = { httpOnly: true, sameSite: 'strict', secure: producao, path: '/' };
@@ -65,6 +65,18 @@ export function criarAuth(ctx: Contexto, limitar: Limitadores, producao: boolean
   };
 
   const publicas = Router();
+
+  /** O site pergunta isto antes de mostrar os botões de conta. */
+  publicas.get('/opcoes', (_req, res) => {
+    res.json({ contas });
+  });
+
+  // Sem servidor de e-mail, ninguém confirma nem recupera uma conta. Vale também para
+  // as rotas privadas de senha e 2FA, porque este roteador roda antes do delas.
+  if (!contas)
+    publicas.use(['/login', '/cadastro', '/senha', '/2fa'], () => {
+      throw new ErroHttp(404, 'Não encontrado.');
+    });
 
   publicas.post('/visitante', limitar.contasNovas, auditar('visitante', async (req, res) => {
     const acesso = await servico.entrarComoVisitante(ctx);
