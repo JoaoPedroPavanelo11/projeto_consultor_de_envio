@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
 # Publica no Google Cloud Run. Preparação e explicações em PUBLICACAO.md.
-#   PROJETO=meu-projeto APP_URL=https://... EMAIL_REMETENTE='Nome <a@b.com>' ./deploy/publicar.sh
+#   PROJETO=meu-projeto ./deploy/publicar.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 : "${PROJETO:?defina PROJETO com o ID do projeto no Google Cloud}"
-: "${APP_URL:?defina APP_URL com o endereço https do site}"
-: "${EMAIL_REMETENTE:?defina EMAIL_REMETENTE}"
 REGIAO="${REGIAO:-southamerica-east1}"
+# O endereço do Cloud Run é conhecido antes da primeira publicação.
+if [ -z "${APP_URL:-}" ]; then
+  APP_URL="https://rastreio-$(gcloud projects describe "$PROJETO" --format 'value(projectNumber)').$REGIAO.run.app"
+fi
+# Por padrão, o remetente é a própria conta que envia os e-mails.
+if [ -z "${EMAIL_REMETENTE:-}" ]; then
+  conta="$(gcloud secrets versions access latest --secret smtp-url --project "$PROJETO" | sed -E 's#^smtps://([^:]+):.*#\1#; s/%40/@/')"
+  EMAIL_REMETENTE="Rota do Carteiro <$conta>"
+fi
 # Teto de cópias: limita a conta e as conexões com o banco (3 cópias x 10 = 30).
 # Com o servidor público de trajetos, uma só: ele aceita 1 consulta por segundo no total.
 if [ -n "${OSRM_URL:-}" ]; then MAX_COPIAS="${MAX_COPIAS:-3}"; else MAX_COPIAS="${MAX_COPIAS:-1}"; fi
@@ -26,7 +33,7 @@ gcloud builds submit --project "$PROJETO" --region "$REGIAO" --tag "$IMAGEM" .
 gcloud run jobs deploy rastreio-migrar "${comum[@]}" --image "$IMAGEM" \
   --service-account "rastreio-migrar@$PROJETO.iam.gserviceaccount.com" \
   --command node --args api/dist/migrar.js --max-retries 0 --memory 1Gi \
-  --set-secrets "DATABASE_URL=database-url-dona:latest"
+  --set-secrets "DATABASE_URL=database-url-dona:latest,DATABASE_URL_DO_APP=database-url-app:latest"
 gcloud run jobs execute rastreio-migrar "${comum[@]}" --wait
 
 segredos="DATABASE_URL=database-url-app:latest,SMTP_URL=smtp-url:latest,CHAVE_SEGREDOS=chave-segredos:latest"
@@ -44,3 +51,6 @@ gcloud run deploy rastreio "${comum[@]}" --image "$IMAGEM" \
   --concurrency 80 --cpu 1 --memory 512Mi --timeout 30 \
   --set-env-vars "^|^$variaveis" \
   --set-secrets "$segredos"
+
+echo
+echo "Publicado em $APP_URL"

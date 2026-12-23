@@ -1,119 +1,62 @@
 # Publicação
 
-O site e a API vão juntos em uma imagem Docker, no **Google Cloud Run**, com o banco no **Neon**. O script `deploy/publicar.sh` constrói a imagem, roda a migração e publica.
+O site e a API vão juntos em uma imagem Docker, no **Google Cloud Run**, com o banco no **Neon**. Tudo roda pelo navegador, no Cloud Shell do Google: não precisa instalar nada.
 
-> O script ainda não foi executado em uma conta real do Google Cloud. A imagem, a migração e o usuário restrito são testados no CI.
+> Os scripts foram ensaiados com um banco local e um `gcloud` simulado, e o CI testa a imagem, a migração e o usuário restrito. Eles ainda não rodaram em uma conta real do Google Cloud.
+
+**Custo:** os planos gratuitos do [Neon](https://neon.com/docs/introduction/plans) e do [Cloud Run](https://cloud.google.com/run/pricing) cobrem um site de portfólio com poucas visitas, mas o Google exige um cartão. Quem limita o gasto é o teto de cópias do app (`MAX_COPIAS`).
+
+**Senhas:** nunca coloque senhas ou URLs de banco neste repositório, em issues ou em conversas. O script pede cada uma na tela e guarda direto no Secret Manager.
 
 ## Preparação (uma vez)
 
 ### 1. Banco
 
-Crie um projeto no Neon, copie a URL da conta dona e troque o final para `?sslmode=verify-full`. O app se recusa a subir em produção sem isso.
+Crie um projeto no [Neon](https://console.neon.tech) com **Postgres 16** e região **AWS South America (São Paulo)**. Em **Connect**, copie a URL e guarde em um gerenciador de senhas.
 
 ### 2. E-mail
 
-Qualquer provedor SMTP com TLS direto (porta 465) serve. Sem domínio próprio, o mais simples é uma conta Gmail criada só para o projeto: ative a verificação em duas etapas, crie uma **senha de app** e use:
+Crie uma conta Gmail só para o projeto, ative a verificação em duas etapas e gere uma **[senha de app](https://myaccount.google.com/apppasswords)**. O app envia no máximo 300 e-mails por dia (`EMAILS_POR_DIA`).
 
-```text
-smtps://sua-conta%40gmail.com:senhadeapp@smtp.gmail.com:465
-```
-
-O `@` do usuário vira `%40`, e a senha vai sem espaços. O remetente precisa ser a mesma conta. O app envia no máximo 300 e-mails por dia (`EMAILS_POR_DIA`); ajuste ao limite do seu provedor.
+Para usar outro provedor SMTP com TLS direto (porta 465), crie o segredo `smtp-url` antes do passo 4, com `smtps://usuario:senha@servidor:465`. O `@` do usuário vira `%40`. Na publicação, informe também `EMAIL_REMETENTE='Nome <endereco@exemplo.com>'`.
 
 ### 3. Google Cloud
 
-Troque `meu-projeto` pelo ID do seu projeto:
+No [console](https://console.cloud.google.com), crie um projeto e ligue o faturamento nele. Em **Faturamento → Orçamentos e alertas**, crie um orçamento baixo com aviso por e-mail. O alerta **não** interrompe a cobrança.
+
+### 4. Preparo automático
+
+Abra o [Cloud Shell](https://shell.cloud.google.com) e rode, trocando `meu-projeto` pelo ID do seu projeto:
 
 ```bash
-export PROJETO=meu-projeto REGIAO=southamerica-east1
+git clone https://github.com/JoaoPedroPavanelo11/projeto_consultor_de_envio.git && cd projeto_consultor_de_envio
 ```
 ```bash
-gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com --project $PROJETO
+export PROJETO=meu-projeto
 ```
 ```bash
-gcloud artifacts repositories create rastreio --repository-format docker --location $REGIAO --project $PROJETO
+./deploy/preparar.sh
 ```
 
-Uma conta de serviço para o app e outra para a migração, sem nenhuma permissão no projeto:
+Ele ativa os serviços, cria uma conta para o app e outra para a migração, pede a URL do Neon e a senha de app do Gmail, gera as outras senhas e dá a cada conta acesso só aos segredos que ela usa. Se parar no meio, rode de novo.
 
-```bash
-for conta in rastreio-app rastreio-migrar; do gcloud iam service-accounts create $conta --project $PROJETO; done
-```
-
-### 4. Segredos
-
-Cada comando espera você colar o valor e apertar Ctrl+D duas vezes, sem Enter no final. Assim ele não fica no histórico do terminal:
-
-```bash
-gcloud secrets create database-url-dona --data-file=- --project $PROJETO
-```
-```bash
-gcloud secrets create database-url-app --data-file=- --project $PROJETO
-```
-```bash
-gcloud secrets create smtp-url --data-file=- --project $PROJETO
-```
-```bash
-openssl rand -base64 32 | tr -d '\n' | gcloud secrets create chave-segredos --data-file=- --project $PROJETO
-```
-
-O Redis é opcional: ele só faz diferença com mais de uma cópia do app, porque sem ele cada uma conta os limites por IP sozinha. Para usar, crie um banco gratuito no Upstash, na mesma região, e guarde a URL `rediss://`:
-
-```bash
-gcloud secrets create redis-url --data-file=- --project $PROJETO
-```
-```bash
-gcloud secrets add-iam-policy-binding redis-url --member serviceAccount:rastreio-app@$PROJETO.iam.gserviceaccount.com --role roles/secretmanager.secretAccessor --project $PROJETO
-```
-
-Na hora de publicar, acrescente `COM_REDIS=sim` antes do comando.
-
-O valor de `database-url-app` é a mesma URL do Neon, com o usuário `rastreio_app` e uma senha nova, criados no passo 5. Se `chave-segredos` for perdida ou trocada, quem ativou a verificação em duas etapas só entra com um código de reserva.
-
-Cada conta lê só os segredos que usa:
-
-```bash
-for s in database-url-app smtp-url chave-segredos; do gcloud secrets add-iam-policy-binding $s --member serviceAccount:rastreio-app@$PROJETO.iam.gserviceaccount.com --role roles/secretmanager.secretAccessor --project $PROJETO; done
-```
-```bash
-gcloud secrets add-iam-policy-binding database-url-dona --member serviceAccount:rastreio-migrar@$PROJETO.iam.gserviceaccount.com --role roles/secretmanager.secretAccessor --project $PROJETO
-```
-
-### 5. Primeira migração e usuário restrito
-
-A migração também carrega as 165 mil cidades (uns 90 MB no banco). Na sua máquina, com a URL da conta dona:
-
-```bash
-npm ci && npm run build
-```
-```bash
-DATABASE_URL="<url da conta dona>" npm run migrar -w api
-```
-```bash
-psql "<url da conta dona>" -v senha="<senha nova>" -f deploy/usuario-do-app.sql
-```
-
-### 6. Limite de gastos
-
-Em **Faturamento → Orçamentos e alertas**, crie um orçamento baixo com aviso por e-mail. O alerta **não** interrompe a cobrança: quem limita o gasto é o teto de cópias do script (`MAX_COPIAS`).
-
-### 7. Serviços de mapa
-
-Não precisam de conta nem de chave, mas são gratuitos e sem garantia: se um deles sair do ar, o site continua funcionando sem as ruas.
-
-- **Trajetos:** o servidor de demonstração do OSRM aceita 1 consulta por segundo e só uso não comercial. Cada cópia do app controla esse ritmo sozinha, então o script publica **uma cópia só**. Para ter mais cópias ou uso comercial, [suba um OSRM próprio](https://github.com/Project-OSRM/osrm-backend) e publique com `OSRM_URL=https://endereco`; o teto passa a ser de 3 cópias.
-- **Mapa de ruas:** o OpenFreeMap não limita os acessos. Para usar outro servidor com o mesmo formato (OpenMapTiles), publique com `MAPA_URL=https://endereco`.
+Se o segredo `chave-segredos` for perdido ou trocado, quem ativou a verificação em duas etapas só entra com um código de reserva.
 
 ## Publicar
 
-O endereço do Cloud Run já é conhecido antes da primeira publicação: `https://rastreio-NUMERO.southamerica-east1.run.app`, em que `NUMERO` sai de:
+```bash
+./deploy/publicar.sh
+```
 
-```bash
-gcloud projects describe $PROJETO --format 'value(projectNumber)'
-```
-```bash
-APP_URL=https://rastreio-NUMERO.southamerica-east1.run.app EMAIL_REMETENTE='Rota do Carteiro <sua-conta@gmail.com>' ./deploy/publicar.sh
-```
+O script constrói a imagem, migra o banco, carrega as 165 mil cidades (uns 90 MB), cria o usuário restrito que o app usa e publica. No fim, ele mostra o endereço do site. Para publicar uma versão nova, rode `git pull` e o mesmo comando.
+
+## Opcionais
+
+- **Mais cópias do app:** o servidor público de trajetos (OSRM) aceita 1 consulta por segundo e só uso não comercial. Cada cópia controla esse ritmo sozinha, então o script publica **uma cópia só**. Para ter mais, ou para uso comercial, [suba um OSRM próprio](https://github.com/Project-OSRM/osrm-backend) e publique com `OSRM_URL=https://endereco`; o teto passa a ser de 3 cópias.
+- **Redis:** só faz diferença com mais de uma cópia, para que todas dividam os limites por IP. Crie um banco no Upstash, guarde a URL `rediss://` no segredo `redis-url`, dê acesso a ele para a conta `rastreio-app` e publique com `COM_REDIS=sim`.
+- **Outro mapa de ruas:** qualquer servidor no formato OpenMapTiles serve, com `MAPA_URL=https://endereco`.
+
+Se o OSRM ou o OpenFreeMap sair do ar, o site continua funcionando sem as ruas.
 
 ## Depois de publicar
 
@@ -132,8 +75,8 @@ APP_URL=https://rastreio-NUMERO.southamerica-east1.run.app EMAIL_REMETENTE='Rota
 ## Desfazer uma publicação
 
 ```bash
-gcloud run revisions list --service rastreio --region $REGIAO --project $PROJETO
+gcloud run revisions list --service rastreio --region southamerica-east1 --project $PROJETO
 ```
 ```bash
-gcloud run services update-traffic rastreio --to-revisions NOME_DA_REVISAO=100 --region $REGIAO --project $PROJETO
+gcloud run services update-traffic rastreio --to-revisions NOME_DA_REVISAO=100 --region southamerica-east1 --project $PROJETO
 ```

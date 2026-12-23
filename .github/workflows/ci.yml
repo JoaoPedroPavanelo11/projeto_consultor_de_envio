@@ -63,6 +63,7 @@ jobs:
         options: --health-cmd "pg_isready -U dona" --health-interval 3s --health-retries 10
     env:
       URL_DONA: postgres://dona:dona@localhost:5432/rastreio
+      URL_APP: postgres://rastreio_app:app@localhost:5432/rastreio
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -70,13 +71,16 @@ jobs:
       - run: docker build -t rastreio .
       - name: Migrar com a conta dona e criar o usuário restrito
         run: |
-          docker run --rm --network host -e DATABASE_URL="$URL_DONA" rastreio node api/dist/migrar.js
-          psql "$URL_DONA" -v ON_ERROR_STOP=1 -v senha=app -f deploy/usuario-do-app.sql
-          test "$(psql postgres://rastreio_app:app@localhost:5432/rastreio -Atc 'SELECT count(*) > 150000 FROM cidades')" = t
+          # Duas vezes: publicar de novo não pode falhar.
+          for vez in 1 2; do docker run --rm --network host -e DATABASE_URL="$URL_DONA" -e DATABASE_URL_DO_APP="$URL_APP" rastreio node api/dist/migrar.js; done
+          test "$(psql "$URL_APP" -Atc 'SELECT count(*) > 150000 FROM cidades')" = t
+          for proibido in 'DROP TABLE codigos' 'DELETE FROM cidades' 'CREATE TABLE minha (id int)'; do
+            if psql "$URL_APP" -c "$proibido"; then echo "O app não deveria poder: $proibido"; exit 1; fi
+          done
       - name: Subir em modo produção
         run: |
           docker run -d --name app --network host \
-            -e DATABASE_URL=postgres://rastreio_app:app@localhost:5432/rastreio \
+            -e DATABASE_URL="$URL_APP" \
             -e TRUST_PROXY=1 -e APP_URL=https://localhost -e SMTP_URL=smtps://localhost \
             -e EMAIL_REMETENTE=teste@localhost -e CHAVE_SEGREDOS="$(openssl rand -base64 32)" rastreio
           curl --fail --silent --retry 10 --retry-delay 1 --retry-connrefused localhost:3000/api/saude || { docker logs app; exit 1; }
