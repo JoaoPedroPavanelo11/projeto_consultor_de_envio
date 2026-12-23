@@ -11,6 +11,9 @@
   --color-carimbo: #c0232b;
 }
 
+/* Tela larga e baixa, como a de um notebook comum: o painel da viagem aperta para sobrar linha do tempo. */
+@custom-variant baixa (@media (min-width: 64rem) and (max-height: 840px));
+
 /* O papel colorido das etiquetas de bagagem. Cada código tem sempre a mesma cor. */
 :root {
   --papel-rosa: #f2b8c6;
@@ -109,6 +112,63 @@ body {
   font-stretch: 75%;
   font-weight: 800;
   line-height: 1;
+}
+
+/* ---- A placa da rua, por cima do mapa ---- */
+.placa {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  width: max-content;
+  max-width: min(30rem, calc(100% - 24px));
+  translate: -50% 0;
+  overflow: hidden;
+  border: 2px solid var(--color-tinta);
+  border-radius: 5px;
+  background: var(--color-folha);
+  text-align: center;
+  filter: drop-shadow(0 4px 8px rgb(34 38 94 / 0.22));
+}
+@media (width >= 1024px) {
+  .placa {
+    top: 20px;
+    left: calc(400px + (100% - 400px) / 2);
+    max-width: min(34rem, calc(100% - 400px - 40px));
+  }
+}
+.placa-rua {
+  @apply flex items-center justify-center gap-2 px-4 py-1.5 text-xl lg:text-2xl;
+  background: var(--color-tinta);
+  color: var(--color-folha);
+  font-stretch: 85%;
+  font-weight: 700;
+  line-height: 1.2;
+}
+/* Rodovia tem placa verde, como nas estradas. */
+.placa-rodovia {
+  background: #17603f;
+}
+.placa-lugar {
+  @apply px-4 py-1 text-sm font-medium lg:text-base;
+}
+.placa-proxima {
+  @apply flex items-center justify-center gap-1.5 border-t border-tinta/25 px-4 py-1 text-sm;
+}
+
+/* Os números ao vivo, dentro da etiqueta. */
+.painel {
+  @apply mt-3 grid shrink-0 grid-cols-2 gap-px overflow-hidden baixa:mt-2 rounded-[3px] border border-tinta/45;
+  background: rgb(34 38 94 / 0.45);
+}
+.painel > div {
+  @apply px-2.5 py-1.5 baixa:py-1 baixa:leading-tight;
+  background: color-mix(in srgb, var(--papel) 72%, white);
+}
+.painel dt {
+  @apply text-xs;
+}
+.painel dd {
+  @apply font-bold tabular-nums;
 }
 
 /* ---- O carteiro no mapa ---- */

@@ -1,10 +1,12 @@
-import { geoBounds, geoCentroid, geoCircle, geoDistance, geoGraticule, geoInterpolate, geoOrthographic, geoPath, type GeoPermissibleObjects } from 'd3-geo';
+import { geoBounds, geoCentroid, geoCircle, geoDistance, geoGraticule, geoMercator, geoOrthographic, geoPath, type GeoPermissibleObjects } from 'd3-geo';
 import { feature } from 'topojson-client';
 import type { GeometryCollection, Topology } from 'topojson-specification';
 import type { Viagem } from '../api';
 import urlLonge from './longe.json?url';
 import urlPerto from './perto.json?url';
-import { limitar, lugar, posicao, TERRA_KM, type Lugar, type Quadro } from './camera';
+import { posicao, seguir, type Quadro } from './camera';
+import { limitar, lugar, percursoDe, pontoEm, TERRA_KM, type Lugar, type Percurso } from './percurso';
+import { encaixarRuas, escreverRuas, pedacosDaTela, pedir, pintarRuas, type Caixa } from './ruas';
 
 type Pais = { id: string; forma: GeoPermissibleObjects; centro: Lugar; alcance: number };
 type Mundo = { paises: Pais[]; estados?: GeoPermissibleObjects; rios?: GeoPermissibleObjects; lagos?: GeoPermissibleObjects };
@@ -38,6 +40,10 @@ const RAD = Math.PI / 180;
 const FONTE = '"Archivo Variable", system-ui, sans-serif';
 /** Acima deste raio basta o desenho simples do mundo. */
 const DETALHE_ATE_KM = 2600;
+/** Abaixo deste raio, a curva da Terra não aparece mais. */
+const PLANO_ATE_KM = 160;
+/** Quantos segundos de viagem à frente as ruas são buscadas. */
+const ADIANTE = 1.6;
 
 export type Cena = {
   quadro: Quadro;
@@ -47,7 +53,10 @@ export type Cena = {
   cor?: string;
   /** Área da tela livre de painéis, onde o quadro é centralizado. */
   area?: { x: number; y: number; largura: number; altura: number };
+  /** Escreve nomes e, de perto, mostra o mapa de ruas. */
   nomes?: boolean;
+  /** O carteiro está andando: vale a pena buscar as ruas mais adiante. */
+  andando?: boolean;
 };
 /** Posição na tela, para o desenho do carteiro, que fica por cima do mapa. Ângulo em graus: 0 é direita, 90 é para baixo. */
 export type Marcador = { x: number; y: number; visivel: boolean; angulo: number };
@@ -73,7 +82,7 @@ export function criarMapa(canvas: HTMLCanvasElement, comDetalhe: boolean, aoCarr
     ctx.setTransform(escala, 0, 0, escala, 0, 0);
   }
 
-  function pintar({ quadro, viagem, tempo, cor, area, nomes = false }: Cena): Marcador {
+  function pintar({ quadro, viagem, tempo, cor, area, nomes = false, andando = false }: Cena): Marcador {
     const { x, y, largura: l, altura: a } = area ?? { x: 0, y: 0, largura, altura };
     const angular = Math.min(quadro.raioKm / TERRA_KM, Math.PI / 2);
     const escala = Math.min(l, a) / 2 / Math.sin(angular);
@@ -81,12 +90,13 @@ export function criarMapa(canvas: HTMLCanvasElement, comDetalhe: boolean, aoCarr
     // Distância do centro até o canto mais longe da tela, em ângulo: o resto do mundo nem é calculado.
     const canto = Math.hypot(Math.max(cx, largura - cx), Math.max(cy, altura - cy)) / escala;
     const visivel = canto >= 0.95 ? Math.PI / 2 : Math.asin(canto) * 1.05;
-    const projecao = geoOrthographic()
-      .rotate([-quadro.centro[0], -quadro.centro[1]])
-      .translate([cx, cy])
-      .scale(escala)
-      .clipAngle(visivel / RAD)
-      .precision(0.5);
+    const [lon, lat] = quadro.centro;
+    // De longe, um globo. De perto, a projeção plana em que vêm as ruas: os pedaços se encaixam sem emenda,
+    // e a diferença entre as duas é de poucos pixels no canto da tela.
+    const projecao =
+      quadro.raioKm < PLANO_ATE_KM && Math.abs(lat) < 80
+        ? geoMercator().rotate([-lon, 0]).center([0, lat]).translate([cx, cy]).scale(escala * Math.cos(lat * RAD)).clipExtent([[-20, -20], [largura + 20, altura + 20]]).precision(0.5)
+        : geoOrthographic().rotate([-lon, -lat]).translate([cx, cy]).scale(escala).clipAngle(visivel / RAD).precision(0.5);
     const caminho = geoPath(projecao, ctx);
     const tracar = (forma: GeoPermissibleObjects, traco: string, espessura: number) => {
       ctx.beginPath();
@@ -103,7 +113,13 @@ export function criarMapa(canvas: HTMLCanvasElement, comDetalhe: boolean, aoCarr
     ctx.arc(cx, cy, Math.min(escala, 1e5), 0, 2 * Math.PI);
     ctx.fill();
 
-    const mundo = quadro.raioKm < DETALHE_ATE_KM ? (detalhado ?? simples) : (simples ?? detalhado);
+    // ---- Ruas ----
+    const pxPorKm = escala / TERRA_KM;
+    const lista = nomes ? pedacosDaTela(quadro, pxPorKm, Math.max(cx, largura - cx), Math.max(cy, altura - cy)) : [];
+    const { encaixes, completo, adiou } = encaixarRuas(projecao, lista);
+
+    // ---- O mundo, quando as ruas não cobrem a tela toda ----
+    const mundo = completo ? undefined : quadro.raioKm < DETALHE_ATE_KM ? (detalhado ?? simples) : (simples ?? detalhado);
     if (mundo) {
       const daViagem = new Set(viagem && [viagem.origem.pais, viagem.destino.cidade.pais]);
       for (const pais of mundo.paises) {
@@ -134,8 +150,14 @@ export function criarMapa(canvas: HTMLCanvasElement, comDetalhe: boolean, aoCarr
         if (mundo.estados) tracar(mundo.estados, CORES.estado, 1);
       }
     }
-    tracar(grade(quadro), CORES.grade, 1);
+    if (!completo) tracar(grade(quadro), CORES.grade, 1);
     if (!viagem) return { x: 0, y: 0, visivel: false, angulo: 0 };
+
+    if ((encaixes.length && pintarRuas(ctx, encaixes, pxPorKm)) || adiou) aoCarregar();
+    if (nomes) {
+      const depois = andando ? seguir(viagem, Math.min(viagem.duracao, tempo + ADIANTE)) : quadro;
+      pedir([...lista, ...(andando ? pedacosDaTela(depois, (pxPorKm * quadro.raioKm) / depois.raioKm, l / 2, a / 2) : [])], aoCarregar);
+    }
 
     // ---- A viagem ----
     const agora = posicao(viagem, tempo);
@@ -143,26 +165,28 @@ export function criarMapa(canvas: HTMLCanvasElement, comDetalhe: boolean, aoCarr
     if (quadro.raioKm < 40) {
       // A localização é aproximada: o destino é uma área de 1 km, e não um ponto.
       const circulo = (km: number) => geoCircle().center(destino).radius(km / TERRA_KM / RAD)();
-      ctx.beginPath();
-      caminho(circulo(1));
-      ctx.fillStyle = CORES.rota;
-      ctx.globalAlpha = 0.16;
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      for (const km of [1, 2, 4, 8]) tracar(circulo(km), km === 1 ? CORES.rota : CORES.estado, 1.5);
+      ctx.setLineDash([10, 8]);
+      for (const km of quadro.raioKm > 1.5 ? [1, 2, 4, 8] : [1]) tracar(circulo(km), km === 1 ? CORES.rota : CORES.estado, 1.5);
+      ctx.setLineDash([]);
     }
+    const traco = quadro.raioKm < 4 ? 5 : 3;
     for (const [i, t] of viagem.trechos.entries()) {
       if (t.modo === 'parado') continue;
-      const linha = (de: Lugar, para: Lugar): GeoPermissibleObjects => ({ type: 'LineString', coordinates: [de, para] });
-      ctx.setLineDash([2, 7]);
-      if (i >= agora.indice) tracar(linha(lugar(t.de), lugar(t.para)), CORES.rota, 2.5);
+      const percurso = percursoDe(t);
+      const feito = i < agora.indice ? percurso.total : i > agora.indice ? 0 : percurso.total * agora.progresso;
+      ctx.setLineDash([2, traco + 4]);
+      if (feito < percurso.total) tracar(pedaco(percurso, feito, percurso.total, quadro, canto), CORES.rota, traco - 0.5);
       ctx.setLineDash([]);
-      if (i < agora.indice) tracar(linha(lugar(t.de), lugar(t.para)), CORES.rota, 3);
-      if (i === agora.indice && agora.progresso > 0) tracar(linha(lugar(t.de), agora.lugar), CORES.rota, 3);
+      if (feito > 0) tracar(pedaco(percurso, 0, feito, quadro, canto), CORES.rota, traco);
     }
 
-    const naTela = (p: Lugar) => (geoDistance(p, quadro.centro) < visivel ? projecao(p) : null);
-    const ocupados: [number, number, number, number][] = [];
+    const naTela = (p: Lugar) => (geoDistance(p, quadro.centro) < visivel * 1.1 ? projecao(p) : null);
+    const ocupados: Caixa[] = [];
+    const livre = (caixa: Caixa) => {
+      if (ocupados.some((o) => caixa[0] < o[2] && caixa[2] > o[0] && caixa[1] < o[3] && caixa[3] > o[1])) return false;
+      ocupados.push(caixa);
+      return true;
+    };
     const escrever = (p: Lugar, texto: string, peso: number, tamanho: number, bolinha: number) => {
       const ponto = naTela(p);
       if (!ponto) return;
@@ -171,9 +195,7 @@ export function criarMapa(canvas: HTMLCanvasElement, comDetalhe: boolean, aoCarr
       const comprimento = ctx.measureText(texto).width;
       // O nome fica embaixo do ponto: em cima é o lugar do carteiro.
       const abaixo = py + bolinha + tamanho * 0.75;
-      const caixa: [number, number, number, number] = [px - comprimento / 2 - 4, py - bolinha, px + comprimento / 2 + 4, abaixo + tamanho * 0.7];
-      if (ocupados.some((o) => caixa[0] < o[2] && caixa[2] > o[0] && caixa[1] < o[3] && caixa[3] > o[1])) return;
-      ocupados.push(caixa);
+      if (!livre([px - comprimento / 2 - 4, py - bolinha, px + comprimento / 2 + 4, abaixo + tamanho * 0.7])) return;
       if (bolinha) {
         ctx.beginPath();
         ctx.arc(px, py, bolinha, 0, 2 * Math.PI);
@@ -191,26 +213,73 @@ export function criarMapa(canvas: HTMLCanvasElement, comDetalhe: boolean, aoCarr
       ctx.fillStyle = CORES.tinta;
       ctx.fillText(texto, px, abaixo);
     };
+    const aqui = naTela(agora.lugar);
     if (nomes) {
-      escrever(destino, 'Você', 700, 15, 5);
+      // O lugar do carteiro, para nenhum nome ficar atrás dele.
+      if (aqui) livre([aqui[0] - 26, aqui[1] - 58, aqui[0] + 26, aqui[1] + 4]);
+      const porta = percursoDe(viagem.trechos.at(-1)!).pontos.at(-1)!;
+      escrever(porta, 'Você', 700, 15, 5);
       escrever(lugar(viagem.origem), viagem.origem.nome, 700, 15, 5);
-      for (const t of viagem.trechos) if (t.titulo === 'Em separação') escrever(lugar(t.de), t.lugar, 600, 13, 4);
-      if (quadro.raioKm < 12) for (const km of [2, 4]) escrever([destino[0], destino[1] - km / TERRA_KM / RAD], `${km} km`, 500, 12, 0);
+      for (const t of viagem.trechos) if (t.parada === 'aeroporto' || t.parada === 'porto') escrever(lugar(t.de), t.lugar, 600, 13, 4);
+      if (quadro.raioKm < 12 && quadro.raioKm > 1.5) for (const km of [2, 4]) escrever([destino[0], destino[1] - km / TERRA_KM / RAD], `${km} km`, 500, 12, 0);
+      if (quadro.raioKm < 3) escreverRuas(ctx, encaixes, largura, altura, FONTE, livre);
+      // A origem e o destino já têm nome no mapa. De longe, só entram as cidades do trecho atual.
+      const jaTem = new Set([viagem.origem.nome, viagem.destino.cidade.nome]);
+      for (const [i, t] of viagem.trechos.entries())
+        if (i === agora.indice || quadro.raioKm < 1200) for (const p of t.passagens) if ('cidade' in p && !jaTem.has(p.cidade)) escrever(lugar(p), p.cidade, 600, 13, 2.5);
       if (quadro.raioKm < 700) for (const c of viagem.arredores) escrever(lugar(c), c.nome, 500, 13, 2.5);
     }
 
-    const aqui = naTela(agora.lugar);
     if (!aqui) return { x: 0, y: 0, visivel: false, angulo: 0 };
     // Parado, ele já olha para o próximo trecho; no fim, continua olhando para onde ia.
     const rumo = viagem.trechos.slice(agora.indice).find((t) => t.modo !== 'parado')!;
-    const f = viagem.trechos[agora.indice] === rumo ? agora.progresso : 0;
+    const percurso = percursoDe(rumo);
+    const km = viagem.trechos[agora.indice] === rumo ? agora.progresso * percurso.total : 0;
     // Medido na tela, entre um ponto logo atrás e outro logo à frente: num globo, o caminho mais curto é uma curva.
-    const caminhoDoTrecho = geoInterpolate(lugar(rumo.de), lugar(rumo.para));
-    const [atras, frente] = [projecao(caminhoDoTrecho(Math.max(0, f - 0.01)))!, projecao(caminhoDoTrecho(Math.min(1, f + 0.01)))!];
+    const folga = Math.min(quadro.raioKm * 0.04, percurso.total / 2);
+    const [atras, frente] = [pontoEm(percurso, km - folga), pontoEm(percurso, km + folga)].map((p) => projecao(p.lugar)!) as [Lugar, Lugar];
     return { x: aqui[0], y: aqui[1], visivel: true, angulo: Math.atan2(frente[1] - atras[1], frente[0] - atras[0]) / RAD };
   }
 
   return { ajustarTamanho, pintar, fechar: () => void (vivo = false) };
+}
+
+/**
+ * O caminho entre dois quilômetros. De longe, 200 pontos bastam; de perto, entram todos,
+ * mas só os que ficam em volta da tela.
+ */
+function pedaco(percurso: Percurso, deKm: number, ateKm: number, { centro, raioKm }: Quadro, canto: number): GeoPermissibleObjects {
+  const { pontos, km, total } = percurso;
+  const [comeco, fim] = [pontoEm(percurso, deKm), pontoEm(percurso, ateKm)];
+  const espaco = raioKm > 30 ? Math.max(total / 200, raioKm / 150) : 0;
+  const perto = raioKm > 30 ? Infinity : canto * TERRA_KM * 1.6;
+  const encolhe = Math.cos(centro[1] * RAD);
+  const linhas: Lugar[][] = [];
+  let linha: Lugar[] = [comeco.lugar], ultimo = deKm, dentro = true;
+  const longe = ([lon, lat]: Lugar) => Math.hypot((lon - centro[0]) * encolhe, lat - centro[1]) * RAD * TERRA_KM > perto;
+  for (let i = deKm > 0 ? comeco.proximo : 1; i < pontos.length && km[i]! < ateKm; i++) {
+    if (km[i]! - ultimo < espaco) continue;
+    // Um segmento comprido pode cruzar a tela com as duas pontas fora: só corta entre pontos próximos.
+    if (longe(pontos[i]!) && km[i]! - ultimo < perto / 2) {
+      if (dentro) linha.push(pontos[i]!);
+      dentro = false;
+    } else {
+      if (!dentro) {
+        linhas.push(linha);
+        linha = [pontos[i - 1]!];
+      }
+      dentro = true;
+      linha.push(pontos[i]!);
+    }
+    ultimo = km[i]!;
+  }
+  if (!dentro) {
+    linhas.push(linha);
+    linha = [pontos[Math.max(0, fim.proximo - 1)]!];
+  }
+  linha.push(fim.lugar);
+  linhas.push(linha);
+  return { type: 'MultiLineString', coordinates: linhas };
 }
 
 /** Linhas de latitude e longitude ao redor do centro, mais juntas de perto: sem elas, o chão pareceria parado. */

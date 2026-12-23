@@ -11,6 +11,10 @@ Fontes (baixe para uma mesma pasta):
   ne_10m_admin_1_states_provinces.geojson      Natural Earth (domínio público)
   ne_10m_populated_places.geojson              Natural Earth
   ne_10m_land.geojson                          Natural Earth
+  ne_50m_admin_0_countries.geojson             Natural Earth
+  ne_50m_geography_marine_polys.geojson        Natural Earth
+
+Depois dele, rode gerar-mar.py, que usa os arquivos gerados aqui.
 """
 import collections, csv, gzip, json, math, os, re, sqlite3, sys, unicodedata
 
@@ -29,6 +33,7 @@ NO_BRASIL = {
     'Quioto': 'Kyoto', 'Cónia': 'Konya', 'Orã': 'Oran', 'Ruão': 'Rouen', 'Estetino': 'Szczecin', 'Gante': 'Gand',
     'São Francisco': 'San Francisco', 'Bisqueque': 'Bishkek', 'Asgabate': 'Ashgabat', 'Córdova': 'Córdoba',
     'Nova Jérsia': 'Nova Jersey', 'Chechénia': 'Chechênia', 'Ispaão': 'Isfahan', 'Saxónia': 'Saxônia', 'Grande Polónia': 'Grande Polônia',
+    'Mar das Caraíbas': 'Mar do Caribe', 'Mar da Gronelândia': 'Mar da Groenlândia', 
     'Pequena Polónia': 'Pequena Polônia', 'Ilhas Jónicas': 'Ilhas Jônicas', 'Iucatão': 'Yucatán', 'Assuão': 'Assuã',
 }
 
@@ -94,7 +99,7 @@ def bairros():
 # ---- Cidades ----
 cidades = [
     {'id': c['geonameid'], 'pais': c['countrycode'], 'estado': c['admin1code'], 'nome': c['name'], 'lat': c['latitude'],
-     'lon': c['longitude'], 'pop': c['population'], 'outros': c['alternatenames']}
+     'lon': c['longitude'], 'pop': c['population'], 'outros': c['alternatenames'], 'fuso': c['timezone']}
     for c in ler('cities1000.json').values()
 ]
 em_portugues = {}
@@ -111,7 +116,9 @@ for c in cidades:
     if c['pais'] == 'BR':
         for nome in {normalizar(n) for n in (c['nome'], c['original'], *c['outros'])}:
             do_brasil[nome].append(c)
-cidades = [c for c in cidades if c['pais'] != 'BR' and c['id'] not in partes]
+# "Lyon 08" e "Marseille 13" são distritos numerados, e não cidades.
+distrito = re.compile(r'^(Lyon|Marseille|Paris) \d\d$')
+cidades = [c for c in cidades if c['pais'] != 'BR' and c['id'] not in partes and not distrito.match(c['nome'])]
 # No Brasil vale a lista oficial: o GeoNames mistura municípios com bairros, distritos e povoados.
 uf_no_geonames = {}
 municipios = sqlite3.connect(f"file:{os.path.join(FONTES, 'municipios-br.sqlite')}?mode=ro", uri=True).execute(
@@ -125,9 +132,10 @@ for ibge, nome, uf, lat, lon, pop, _ in municipios:
     par = min(iguais, key=lambda c: km(lat, lon, c['lat'], c['lon']), default=None)
     if not par:
         sem_par.append(f'{nome}/{uf}')
+    vizinha = par or min((c for grupo in do_brasil.values() for c in grupo if c['estado'] == uf_no_geonames[uf]), key=lambda c: km(lat, lon, c['lat'], c['lon']))
     # Sem correspondente no GeoNames, o id vem do código do IBGE, numa faixa que o GeoNames não usa.
     cidades.append({'id': par['id'] if par else 100_000_000 + ibge, 'pais': 'BR', 'estado': uf_no_geonames[uf], 'nome': nome, 'original': nome,
-                    'lat': lat, 'lon': lon, 'pop': pop, 'outros': par['outros'] if par else []})
+                    'lat': lat, 'lon': lon, 'pop': pop, 'outros': par['outros'] if par else [], 'fuso': vizinha['fuso']})
 print(len(municipios), 'municípios no Brasil;', len(sem_par), 'fora do GeoNames:', ', '.join(sem_par[:12]))
 cidades.sort(key=lambda c: (-c['pop'], c['id']))
 for c in cidades:
@@ -203,7 +211,7 @@ for c in cidades:
         c['estado'] = ''
 
 linhas = ['\t'.join(['E', *chave, nome]) for chave, nome in sorted(estados.items())]
-linhas += ['\t'.join(['C', str(c['id']), c['pais'], c['estado'], c['nome'], f"{c['lat']:.4f}", f"{c['lon']:.4f}", str(c['pop']), '|'.join(c['buscas'])]) for c in cidades]
+linhas += ['\t'.join(['C', str(c['id']), c['pais'], c['estado'], c['nome'], f"{c['lat']:.4f}", f"{c['lon']:.4f}", str(c['pop']), '|'.join(c['buscas']), c['fuso']]) for c in cidades]
 gravar('lugares.tsv.gz', '\n'.join(linhas).encode())
 
 # ---- Aeroportos grandes, com voos regulares ----
@@ -218,32 +226,72 @@ for a in csv.DictReader(open(os.path.join(FONTES, 'airports.csv'), encoding='utf
     vizinhas = [c for i in (-1, 0, 1) for j in (-1, 0, 1) for c in perto[round(lat) + i, round(lon) + j] if km(lat, lon, c['lat'], c['lon']) < 80]
     mesma = [c for c in vizinhas if normalizar(municipio) in c['buscas']]
     cidade = max(mesma or vizinhas, key=lambda c: c['pop'], default=None)
-    aeroportos.append([a['iata_code'], cidade['nome'] if cidade else municipio, a['iso_country'], round(lat, 4), round(lon, 4)])
+    # Numa ilha sem cidade perto, vale o fuso da cidade mais próxima.
+    fuso = (cidade or min(cidades, key=lambda c: km(lat, lon, c['lat'], c['lon'])))['fuso']
+    aeroportos.append([a['iata_code'], cidade['nome'] if cidade else municipio, a['iso_country'], round(lat, 4), round(lon, 4), fuso])
 with open(os.path.join(SAIDA, 'aeroportos.json'), 'w', encoding='utf8') as f:
     f.write('[\n' + ',\n'.join(json.dumps(a, ensure_ascii=False) for a in sorted(aeroportos)) + '\n]\n')
+
+
+
+def pintar(poligono, por_grau, marcar):
+    """Chama marcar(linha, coluna) para cada célula com o centro dentro do polígono. As linhas vão do norte para o sul."""
+    colunas, linhas = 360 * por_grau, 180 * por_grau
+    cruzamentos = collections.defaultdict(list)
+    for anel in poligono:
+        for (x1, y1), (x2, y2) in zip(anel, anel[1:]):
+            if y1 == y2:
+                continue
+            alto, baixo = max(y1, y2), min(y1, y2)
+            for linha in range(max(0, math.ceil((90 - alto) * por_grau - 0.5)), min(linhas - 1, math.floor((90 - baixo) * por_grau - 0.5)) + 1):
+                y = 90 - (linha + 0.5) / por_grau
+                if (y1 > y) != (y2 > y):
+                    cruzamentos[linha].append(x1 + (y - y1) * (x2 - x1) / (y2 - y1))
+    for linha, xs in cruzamentos.items():
+        xs.sort()
+        for de, ate in zip(xs[::2], xs[1::2]):
+            for coluna in range(max(0, math.ceil((de + 180) * por_grau - 0.5)), min(colunas - 1, math.floor((ate + 180) * por_grau - 0.5)) + 1):
+                marcar(linha, coluna)
+
 
 # ---- Terra e mar: 1 bit por célula de 0,1 grau, do norte para o sul e do oeste para o leste ----
 COLUNAS, LINHAS = 3600, 1800
 mascara = bytearray(COLUNAS * LINHAS // 8)
+
+
+def marcar_terra(linha, coluna):
+    i = linha * COLUNAS + coluna
+    mascara[i >> 3] |= 128 >> (i & 7)
+
+
 for f in ler('ne_10m_land.geojson')['features']:
     for poligono in poligonos(f):
-        cruzamentos = collections.defaultdict(list)
-        for anel in poligono:
-            for (x1, y1), (x2, y2) in zip(anel, anel[1:]):
-                if y1 == y2:
-                    continue
-                alto, baixo = max(y1, y2), min(y1, y2)
-                for linha in range(max(0, math.ceil((90 - alto) * 10 - 0.5)), min(LINHAS - 1, math.floor((90 - baixo) * 10 - 0.5)) + 1):
-                    y = 90 - (linha + 0.5) / 10
-                    if (y1 > y) != (y2 > y):
-                        cruzamentos[linha].append(x1 + (y - y1) * (x2 - x1) / (y2 - y1))
-        for linha, xs in cruzamentos.items():
-            xs.sort()
-            for de, ate in zip(xs[::2], xs[1::2]):
-                for coluna in range(max(0, math.ceil((de + 180) * 10 - 0.5)), min(COLUNAS - 1, math.floor((ate + 180) * 10 - 0.5)) + 1):
-                    i = linha * COLUNAS + coluna
-                    mascara[i >> 3] |= 128 >> (i & 7)
+        pintar(poligono, 10, marcar_terra)
 gravar('terra.bin.gz', bytes(mascara))
+
+# ---- Que país ou que mar é este? Dois mapas de 0,25 grau, 1 byte por célula: a posição do nome na lista ----
+camadas, nomes = [], []
+for arquivo, nome_de in [
+    ('ne_50m_admin_0_countries.geojson', lambda p: p['ISO_A2_EH'] if len(p['ISO_A2_EH']) == 2 else None),
+    ('ne_50m_geography_marine_polys.geojson', lambda p: p['name_pt'] and no_brasil(p['name_pt'][0].upper() + p['name_pt'][1:])),
+]:
+    camada, lista = bytearray(1440 * 720), [None]
+    # Do maior para o menor: o Canal da Mancha é pintado por cima do Atlântico.
+    for f in sorted(ler(arquivo)['features'], key=lambda f: f['properties'].get('scalerank', 0)):
+        nome = nome_de(f['properties'])
+        if not nome or f['properties'].get('featurecla') == 'river':
+            continue
+        if nome not in lista:
+            lista.append(nome)
+        indice = lista.index(nome)
+        for poligono in poligonos(f):
+            pintar(poligono, 4, lambda linha, coluna: camada.__setitem__(linha * 1440 + coluna, indice))
+    camadas.append(bytes(camada))
+    nomes.append(lista)
+gravar('regioes.bin.gz', b''.join(camadas))
+with open(os.path.join(SAIDA, 'regioes.json'), 'w', encoding='utf8') as f:
+    json.dump({'paises': nomes[0], 'mares': nomes[1]}, f, ensure_ascii=False)
+    f.write('\n')
 
 print(len(cidades), 'cidades;', sum(len(c['buscas']) for c in cidades), 'nomes;', len(estados), 'estados;', len(aeroportos), 'aeroportos')
 print('sem estado:', sum(1 for c in cidades if not c['estado']), collections.Counter(c['pais'] for c in cidades if not c['estado']).most_common(12))

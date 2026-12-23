@@ -31,8 +31,8 @@ export async function importarLugares(banco: Banco, arquivo?: Buffer): Promise<b
       const [tipo, ...c] = linha.split('\t');
       if (tipo === 'E') estados.push(c);
       if (tipo !== 'C') continue;
-      const [id, pais, estado, nome, lat, lon, populacao, buscas] = c;
-      cidades.push([id, pais, estado || null, nome, lat, lon, populacao]);
+      const [id, pais, estado, nome, lat, lon, populacao, buscas, fuso] = c;
+      cidades.push([id, pais, estado || null, nome, lat, lon, populacao, fuso]);
       for (const busca of buscas ? buscas.split('|') : []) nomes.push([id, pais, busca]);
     }
 
@@ -42,8 +42,8 @@ export async function importarLugares(banco: Banco, arquivo?: Buffer): Promise<b
     await inserirEmLotes(tx, 'INSERT INTO estados (pais, codigo, nome) SELECT * FROM unnest($1::text[], $2::text[], $3::text[])', estados);
     await inserirEmLotes(
       tx,
-      `INSERT INTO cidades (id, pais, estado, nome, lat, lon, populacao)
-       SELECT * FROM unnest($1::int[], $2::text[], $3::text[], $4::text[], $5::float8[], $6::float8[], $7::int[])`,
+      `INSERT INTO cidades (id, pais, estado, nome, lat, lon, populacao, fuso)
+       SELECT * FROM unnest($1::int[], $2::text[], $3::text[], $4::text[], $5::float8[], $6::float8[], $7::int[], $8::text[])`,
       cidades,
     );
     await inserirEmLotes(tx, 'INSERT INTO nomes_de_cidade (cidade_id, pais, busca) SELECT * FROM unnest($1::int[], $2::text[], $3::text[])', nomes);

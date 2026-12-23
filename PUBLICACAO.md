@@ -57,7 +57,7 @@ gcloud secrets create smtp-url --data-file=- --project $PROJETO
 openssl rand -base64 32 | tr -d '\n' | gcloud secrets create chave-segredos --data-file=- --project $PROJETO
 ```
 
-O Redis é opcional: sem ele, cada uma das até 3 cópias do app conta os limites por IP sozinha. Para usar, crie um banco gratuito no Upstash, na mesma região, e guarde a URL `rediss://`:
+O Redis é opcional: ele só faz diferença com mais de uma cópia do app, porque sem ele cada uma conta os limites por IP sozinha. Para usar, crie um banco gratuito no Upstash, na mesma região, e guarde a URL `rediss://`:
 
 ```bash
 gcloud secrets create redis-url --data-file=- --project $PROJETO
@@ -81,7 +81,7 @@ gcloud secrets add-iam-policy-binding database-url-dona --member serviceAccount:
 
 ### 5. Primeira migração e usuário restrito
 
-A migração também carrega as 165 mil cidades (uns 80 MB no banco). Na sua máquina, com a URL da conta dona:
+A migração também carrega as 165 mil cidades (uns 90 MB no banco). Na sua máquina, com a URL da conta dona:
 
 ```bash
 npm ci && npm run build
@@ -95,7 +95,14 @@ psql "<url da conta dona>" -v senha="<senha nova>" -f deploy/usuario-do-app.sql
 
 ### 6. Limite de gastos
 
-Em **Faturamento → Orçamentos e alertas**, crie um orçamento baixo com aviso por e-mail. O alerta **não** interrompe a cobrança: quem limita o gasto é o teto de 3 cópias do script (`MAX_COPIAS`).
+Em **Faturamento → Orçamentos e alertas**, crie um orçamento baixo com aviso por e-mail. O alerta **não** interrompe a cobrança: quem limita o gasto é o teto de cópias do script (`MAX_COPIAS`).
+
+### 7. Serviços de mapa
+
+Não precisam de conta nem de chave, mas são gratuitos e sem garantia: se um deles sair do ar, o site continua funcionando sem as ruas.
+
+- **Trajetos:** o servidor de demonstração do OSRM aceita 1 consulta por segundo e só uso não comercial. Cada cópia do app controla esse ritmo sozinha, então o script publica **uma cópia só**. Para ter mais cópias ou uso comercial, [suba um OSRM próprio](https://github.com/Project-OSRM/osrm-backend) e publique com `OSRM_URL=https://endereco`; o teto passa a ser de 3 cópias.
+- **Mapa de ruas:** o OpenFreeMap não limita os acessos. Para usar outro servidor com o mesmo formato (OpenMapTiles), publique com `MAPA_URL=https://endereco`.
 
 ## Publicar
 
@@ -118,6 +125,7 @@ APP_URL=https://rastreio-NUMERO.southamerica-east1.run.app EMAIL_REMETENTE='Rota
 |---|---|
 | Erro no app | `jsonPayload.evento="erro_interno"` |
 | Redis fora do ar | `jsonPayload.evento="redis_indisponivel"` |
+| Ruas ou mapa fora do ar | `jsonPayload.evento=("consulta_de_ruas_falhou" OR "consulta_do_mapa_falhou")` |
 | E-mails parados | `jsonPayload.evento=("envio_de_email_falhou" OR "cota_de_emails_esgotada")` |
 | Ataque ao login | `jsonPayload.evento="login_recusado"`, com muitas ocorrências em poucos minutos |
 

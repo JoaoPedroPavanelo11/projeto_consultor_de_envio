@@ -1,70 +1,78 @@
-import { geoDistance, geoInterpolate } from 'd3-geo';
-import type { Ponto, Trecho, Viagem } from '../api';
+import { geoDistance } from 'd3-geo';
+import type { Trecho, Viagem } from '../api';
+import { limitar, naTabela, percursoDe, pontoEm, suave, TERRA_KM, type Lugar } from './percurso';
 
-export type Lugar = [lon: number, lat: number];
 /** O que o mapa mostra: um centro e quantos km cabem dele até a borda. */
 export type Quadro = { centro: Lugar; raioKm: number };
 
-export const TERRA_KM = 6371;
-const PERTO_KM = 5.5;
-const LONGE_KM = 4800;
 /** Do centro à borda do globo. */
 const MEIO_MUNDO_KM = (TERRA_KM * Math.PI) / 2;
 
-export const lugar = ({ lat, lon }: Ponto): Lugar => [lon, lat];
-export const limitar = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
-/** Sai e chega devagar. */
-const suave = (p: number) => p * p * (3 - 2 * p);
-
-type Rota = Pick<Viagem, 'trechos' | 'origem' | 'destino'>;
+type Rota = Pick<Viagem, 'trechos'>;
 
 export function indiceDoTrecho(trechos: Trecho[], tempo: number): number {
   const i = trechos.findIndex((t) => tempo < t.fim);
   return i === -1 ? trechos.length - 1 : i;
 }
 
+export type Posicao = {
+  lugar: Lugar;
+  indice: number;
+  /** Quanto do trecho já foi andado, de 0 a 1. Parado, é a parte do tempo de espera que já passou. */
+  progresso: number;
+};
+
 /** Onde o carteiro está em um instante da viagem. */
-export function posicao({ trechos }: Rota, tempo: number): { lugar: Lugar; indice: number; progresso: number } {
+export function posicao({ trechos }: Rota, tempo: number): Posicao {
   const indice = indiceDoTrecho(trechos, tempo);
   const t = trechos[indice]!;
-  const progresso = suave(limitar((tempo - t.inicio) / (t.fim - t.inicio), 0, 1));
-  return { lugar: geoInterpolate(lugar(t.de), lugar(t.para))(progresso), indice, progresso };
+  const p = limitar((tempo - t.inicio) / (t.fim - t.inicio), 0, 1);
+  if (t.modo === 'parado') return { lugar: [t.de.lon, t.de.lat], indice, progresso: p };
+  const percurso = percursoDe(t);
+  const progresso = naTabela(percurso.feito, p);
+  return { lugar: pontoEm(percurso, progresso * percurso.total).lugar, indice, progresso };
 }
 
-const raioDoMovimento = (t: Trecho) => (t.modo === 'carteiro' ? PERTO_KM : limitar(t.km * 0.6, 45, LONGE_KM));
-
 /** A viagem inteira na tela, centralizada no meio do caminho percorrido, e não na linha reta entre as pontas. */
+const gerais = new WeakMap<Trecho[], Quadro>();
 export function visaoGeral({ trechos }: Rota): Quadro {
-  let falta = trechos.reduce((soma, t) => soma + t.km, 0) / 2;
-  const meio = trechos.find((t) => (falta -= t.km) <= 0) ?? trechos[0]!;
-  const centro = geoInterpolate(lugar(meio.de), lugar(meio.para))(meio.km ? 1 + falta / meio.km : 0);
-  const maisLonge = Math.max(...trechos.flatMap((t) => [t.de, t.para]).map((p) => geoDistance(lugar(p), centro))) * TERRA_KM;
-  return { centro, raioKm: limitar(maisLonge * 1.2, 12, MEIO_MUNDO_KM) };
+  const pronta = gerais.get(trechos);
+  if (pronta) return pronta;
+  const andando = trechos.filter((t) => t.modo !== 'parado').map(percursoDe);
+  let falta = andando.reduce((soma, p) => soma + p.total, 0) / 2;
+  const meio = andando.find((p) => (falta -= p.total) <= 0) ?? andando[0]!;
+  const centro = pontoEm(meio, meio.total + falta).lugar;
+  const maisLonge = Math.max(...andando.flatMap((p) => p.pontos).map((p) => geoDistance(p, centro))) * TERRA_KM;
+  const quadro = { centro, raioKm: limitar(maisLonge * 1.2, 1, MEIO_MUNDO_KM) };
+  gerais.set(trechos, quadro);
+  return quadro;
 }
 
 /**
- * Segue o carteiro. O zoom só muda enquanto ele está parado, entre um trecho e
- * outro, e depende apenas do instante: voltar no tempo mostra o mesmo quadro.
+ * Segue o carteiro, mais perto quando ele anda devagar. Depende apenas do instante:
+ * voltar no tempo mostra o mesmo quadro.
  */
 export function seguir(rota: Rota, tempo: number): Quadro {
   const { trechos } = rota;
   const { lugar: centro, indice } = posicao(rota, tempo);
-  if (trechos[indice]!.modo !== 'parado') return { centro, raioKm: raioDoMovimento(trechos[indice]!) };
+  const t = trechos[indice]!;
+  if (t.modo !== 'parado') return { centro, raioKm: naTabela(percursoDe(t).raio, (tempo - t.inicio) / (t.fim - t.inicio)) };
 
+  // Parado, vai do zoom da chegada até o da próxima saída.
   let primeira = indice, ultima = indice;
   while (trechos[primeira - 1]?.modo === 'parado') primeira--;
   while (trechos[ultima + 1]?.modo === 'parado') ultima++;
   const antes = trechos[primeira - 1], depois = trechos[ultima + 1];
-  const de = antes ? raioDoMovimento(antes) : visaoGeral(rota).raioKm;
-  const para = depois ? raioDoMovimento(depois) : de;
+  const de = antes ? naTabela(percursoDe(antes).raio, 1) : visaoGeral(rota).raioKm;
+  const para = depois ? naTabela(percursoDe(depois).raio, 0) : de;
   const [inicio, fim] = [trechos[primeira]!.inicio, trechos[ultima]!.fim];
-  // Na escala logarítmica, ir de 5.000 para 50 km parece um movimento só, sem disparar no fim.
+  // Na escala logarítmica, ir de 5.000 para 5 km parece um movimento só, sem disparar no fim.
   const p = suave(limitar((tempo - inicio) / (fim - inicio), 0, 1));
   return { centro, raioKm: de * (para / de) ** p };
 }
 
 /** Quanto ainda falta percorrer. */
 export function kmRestantes({ trechos }: Rota, tempo: number): number {
-  const { indice, progresso } = posicao({ trechos } as Rota, tempo);
+  const { indice, progresso } = posicao({ trechos }, tempo);
   return trechos.slice(indice + 1).reduce((soma, t) => soma + t.km, trechos[indice]!.km * (1 - progresso));
 }

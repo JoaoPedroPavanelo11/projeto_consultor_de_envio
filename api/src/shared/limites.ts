@@ -16,9 +16,11 @@ export type Limites = {
   codigos: number;
   /** Rotas calculadas, por usuário, a cada minuto. */
   viagens: number;
+  /** Pedaços do mapa de ruas, por usuário, a cada minuto. */
+  quadros: number;
 };
 
-export const LIMITES_PADRAO: Limites = { geral: 300, loginFalho: 10, emails: 10, contasNovas: 30, codigos: 20, viagens: 30 };
+export const LIMITES_PADRAO: Limites = { geral: 900, loginFalho: 10, emails: 10, contasNovas: 30, codigos: 20, viagens: 30, quadros: 400 };
 
 const MINUTO = 60_000;
 
@@ -42,6 +44,7 @@ export const criarLimitadores = (limites: Limites, redis?: Redis) => ({
   contasNovas: criar(redis, 'contasNovas', { windowMs: 60 * MINUTO, limit: limites.contasNovas }),
   codigos: criar(redis, 'codigos', { windowMs: MINUTO, limit: limites.codigos, keyGenerator: (_req, res) => res.locals.usuario.id }),
   viagens: criar(redis, 'viagens', { windowMs: MINUTO, limit: limites.viagens, keyGenerator: (_req, res) => res.locals.usuario.id }),
+  quadros: criar(redis, 'quadros', { windowMs: MINUTO, limit: limites.quadros, keyGenerator: (_req, res) => res.locals.usuario.id }),
 });
 
 export type Limitadores = ReturnType<typeof criarLimitadores>;

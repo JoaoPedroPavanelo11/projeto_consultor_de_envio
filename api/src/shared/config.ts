@@ -18,6 +18,8 @@ const completo = base.extend({
   SMTP_URL: z.url({ protocol: /^smtps?$/, error: 'precisa ser uma URL smtp(s)://' }).optional(),
   EMAIL_REMETENTE: z.string().optional(),
   EMAILS_POR_DIA: z.coerce.number().int().min(1).default(300),
+  OSRM_URL: z.url({ protocol: /^https?$/, error: 'precisa ser uma URL http(s)://' }).default('https://router.project-osrm.org'),
+  MAPA_URL: z.url({ protocol: /^https?$/, error: 'precisa ser uma URL http(s)://' }).default('https://tiles.openfreemap.org/planet'),
   CHAVE_SEGREDOS: z
     .string()
     .refine((v) => Buffer.from(v, 'base64').length === 32, 'precisa ter 32 bytes em base64')
@@ -68,6 +70,8 @@ export function lerConfig(origem: Ambiente = process.env) {
     smtpUrl: env.SMTP_URL ?? 'smtp://localhost:1025',
     remetente: env.EMAIL_REMETENTE ?? 'Rota do Carteiro <nao-responda@localhost>',
     emailsPorDia: env.EMAILS_POR_DIA,
+    osrmUrl: env.OSRM_URL.replace(/\/$/, ''),
+    mapaUrl: env.MAPA_URL,
     // A chave fixa só existe fora de produção, onde a variável é obrigatória.
     chaveSegredos: env.CHAVE_SEGREDOS ? Buffer.from(env.CHAVE_SEGREDOS, 'base64') : createHash('sha256').update('desenvolvimento').digest(),
   };

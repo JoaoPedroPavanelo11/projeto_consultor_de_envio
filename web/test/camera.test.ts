@@ -1,8 +1,9 @@
 import { geoDistance } from 'd3-geo';
 import { describe, expect, it } from 'vitest';
 import type { Trecho, Viagem } from '../src/api';
-import { indiceDoTrecho, kmRestantes, lugar, posicao, seguir, TERRA_KM, visaoGeral } from '../src/mapa/camera';
+import { indiceDoTrecho, kmRestantes, posicao, seguir, visaoGeral } from '../src/mapa/camera';
 import exemplo from '../src/mapa/exemplo.json';
+import { decodificar, lugar, percursoDe, TERRA_KM } from '../src/mapa/percurso';
 
 const viagem = exemplo as Viagem;
 const km = (a: [number, number], b: [number, number]) => geoDistance(a, b) * TERRA_KM;
@@ -27,15 +28,16 @@ describe('câmera do mapa', () => {
     }
   });
 
-  it('o zoom muda aos poucos, e só com o carteiro parado', () => {
+  it('o zoom muda aos poucos: longe no meio do voo, perto na rua', () => {
     let antes = seguir(viagem, 0).raioKm;
     for (const t of instantes) {
       const { raioKm } = seguir(viagem, t);
-      expect(Math.abs(Math.log(raioKm / antes))).toBeLessThan(0.05);
+      expect(Math.abs(Math.log(raioKm / antes)), `em ${t} s`).toBeLessThan(0.12);
       antes = raioKm;
     }
-    const voo = viagem.trechos.find((t) => t.modo === 'aviao')!;
-    expect(seguir(viagem, voo.inicio).raioKm).toBe(seguir(viagem, voo.fim - 0.01).raioKm);
+    const voo = viagem.trechos.reduce((a, b) => (b.km > a.km ? b : a));
+    expect(seguir(viagem, (voo.inicio + voo.fim) / 2).raioKm).toBeGreaterThan(500);
+    expect(seguir(viagem, viagem.duracao).raioKm).toBeLessThan(2);
   });
 
   it('a visão geral mostra todos os pontos, também numa rota que dá meia volta no mundo', () => {

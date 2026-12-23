@@ -3,6 +3,8 @@ import { criarApp } from './app.js';
 import { consultarVazamentos } from './modules/auth/politica-de-senha.js';
 import { limparExpirados } from './modules/auth/repositorio.js';
 import { importarLugares } from './modules/lugares/importar.js';
+import { consultarQuadros } from './modules/mapa/quadros.js';
+import { consultarEstradas } from './modules/viagens/estradas.js';
 import { criarBanco } from './shared/banco.js';
 import { lerConfig } from './shared/config.js';
 import { criarCorreio } from './shared/correio.js';
@@ -25,7 +27,14 @@ setInterval(limpar, 60 * 60 * 1000).unref();
 
 const redis = config.redisUrl ? criarRedis(config.redisUrl) : undefined;
 const app = criarApp(
-  { ...config, banco, correio: criarCorreio(config.smtpUrl, config.remetente), senhaVazada: consultarVazamentos },
+  {
+    ...config,
+    banco,
+    correio: criarCorreio(config.smtpUrl, config.remetente),
+    senhaVazada: consultarVazamentos,
+    buscarEstrada: consultarEstradas(config.osrmUrl),
+    buscarQuadro: consultarQuadros(config.mapaUrl),
+  },
   { ...config, redis, pastaDoSite: config.producao ? fileURLToPath(new URL('../../web/dist', import.meta.url)) : undefined },
 );
 const servidor = app.listen(config.porta, (erro) => {
