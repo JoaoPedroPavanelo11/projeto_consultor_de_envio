@@ -1,0 +1,30 @@
+# Publicação no plano gratuito do Render. O passo a passo está em PUBLICACAO.md.
+services:
+  - type: web
+    name: rota-do-carteiro
+    runtime: node
+    plan: free
+    region: virginia # a mesma do banco no Neon (AWS US East 1)
+    branch: main
+    autoDeployTrigger: checksPass # só publica o que passou no CI
+    buildCommand: ./deploy/render.sh construir
+    startCommand: ./deploy/render.sh iniciar
+    # Um arquivo do site, e não /api/saude: consultar o banco o tempo todo gastaria as horas gratuitas do Neon.
+    healthCheckPath: /
+    envVars:
+      - key: URL_DO_NEON
+        sync: false # o Render pede o valor na tela
+      - key: SENHA_DO_APP
+        generateValue: true
+      - key: CHAVE_SEGREDOS
+        generateValue: true
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      # O plano gratuito bloqueia as portas de e-mail, e sem e-mail não há contas.
+      - key: CONTAS
+        value: "nao"
+      # Cloudflare e balanceador do Render.
+      - key: TRUST_PROXY
+        value: "2"

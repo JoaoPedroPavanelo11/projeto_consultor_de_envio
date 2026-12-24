@@ -44,6 +44,8 @@ const servidor = app.listen(config.porta, (erro) => {
 // Conexões lentas de propósito não ficam presas ocupando o servidor.
 servidor.requestTimeout = 15_000;
 servidor.headersTimeout = 10_000;
+// O balanceador reaproveita conexões paradas. Se o Node fechasse antes (o padrão são 5 s), alguns pedidos virariam erro 502.
+servidor.keepAliveTimeout = 120_000;
 
 // Ao desligar uma cópia, termina o que está em andamento antes de sair.
 for (const sinal of ['SIGTERM', 'SIGINT'] as const) {
