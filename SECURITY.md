@@ -28,6 +28,7 @@ Encontrou uma falha? Use **Security → Report a vulnerability** no GitHub em ve
 - **Serviços de mapa:** para mostrar as ruas, a API envia a posição arredondada ao OSRM e pede ao OpenFreeMap os pedaços do mapa por onde o pacote passa. Os dois veem o endereço do nosso servidor, e não o de quem usa, sem nome, código ou conta. As respostas ficam só na memória da API, sem ligação com usuários. Quem não quiser enviar a posição pode escolher a cidade.
 - **Código de outra pessoa** recebe a mesma resposta de um código que não existe.
 - **Redis fora do ar:** cada cópia volta a contar os pedidos sozinha. O limite afrouxa, mas o app não para. As proteções da conta ficam no PostgreSQL e não dependem dele.
+- **Senha da conta dona do banco no Render:** o plano gratuito não tem um lugar separado para a migração, então ela fica nas configurações do mesmo serviço. O script a retira antes de iniciar o servidor, que só recebe a do usuário restrito. No Google Cloud, as duas ficam em contas separadas.
 - **Compressão só nos arquivos do site.** Comprimir as respostas da API ajudaria a adivinhar segredos pelo tamanho (ataque BREACH).
 - **E-mail em uso não é revelado:** cadastro e recuperação sempre respondem igual e sempre enviam um e-mail. Só o dono da caixa de entrada descobre se a conta existe.
 - **Senha escolhida depois do link:** ninguém consegue preparar uma conta com o e-mail de outra pessoa e uma senha conhecida.

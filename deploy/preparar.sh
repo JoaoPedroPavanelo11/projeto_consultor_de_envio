@@ -3,6 +3,7 @@
 # ele pula o que já está pronto. As senhas são pedidas na tela e vão direto para o Secret Manager.
 #   PROJETO=meu-projeto ./deploy/preparar.sh
 set -euo pipefail
+. "$(dirname "$0")/banco.sh"
 
 : "${PROJETO:?defina PROJETO com o ID do projeto no Google Cloud}"
 REGIAO="${REGIAO:-southamerica-east1}"
@@ -29,15 +30,12 @@ gc projects add-iam-policy-binding "$PROJETO" --condition None --role roles/run.
 echo "3/5 Banco de dados"
 if ! tem database-url-dona; then
   read -rsp "  Cole a URL do Neon e aperte Enter (ela não aparece na tela): " url; echo
-  # A conexão direta e com o certificado conferido, qualquer que seja a versão copiada.
-  url="${url%%\?*}?sslmode=verify-full"
-  url="${url/-pooler./.}"
-  [[ "$url" =~ ^postgres(ql)?://[^:/@]+:[^@/]+@[^/@]+/[^/?]+\?sslmode=verify-full$ ]] || parar "Isso não parece a URL do Neon. Ela começa com postgresql:// e inclui usuário e senha."
+  url="$(conexao_direta "$url")"
   printf %s "$url" | guardar database-url-dona
 fi
 if ! tem database-url-app; then
   dona="$(gc secrets versions access latest --secret database-url-dona)"
-  printf %s "postgresql://rastreio_app:$(openssl rand -hex 24)@${dona#*@}" | guardar database-url-app
+  conexao_do_app "$dona" "$(openssl rand -hex 24)" | guardar database-url-app
 fi
 
 echo "4/5 E-mail e chave do app"

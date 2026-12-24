@@ -114,7 +114,7 @@ A posição é arredondada no navegador para cerca de 1 km. Ela vai para a API s
 
 ## Publicação
 
-O preparo para o Google Cloud Run está em [PUBLICACAO.md](PUBLICACAO.md).
+O preparo para o Render (gratuito) e para o Google Cloud Run está em [PUBLICACAO.md](PUBLICACAO.md).
 
 ## Dados
 
