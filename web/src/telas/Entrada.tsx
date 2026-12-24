@@ -34,7 +34,8 @@ function GloboDeExemplo() {
   return <Mapa className="size-full" viagem={VIAGEM} tempo={tempo} quadro={quadro} area={area} cor="#f2b8c6" aoAvancar={avancar} andando descricao={`Exemplo de viagem, de ${VIAGEM.origem.nome} até ${VIAGEM.destino.cidade.nome}.`} />;
 }
 
-export function Entrada({ aoEntrar, aviso }: { aoEntrar: (usuario: Usuario) => void; aviso?: string }) {
+/** Sem contas, só aparece a entrada como visitante. */
+export function Entrada({ contas, aoEntrar, aviso }: { contas: boolean; aoEntrar: (usuario: Usuario) => void; aviso?: string }) {
   const [modo, setModo] = useState<Modo>({ tipo: aviso ? 'entrar' : 'inicio' });
   const [erroVisitante, setErroVisitante] = useState('');
   const [entrando, setEntrando] = useState(false);
@@ -67,7 +68,7 @@ export function Entrada({ aoEntrar, aviso }: { aoEntrar: (usuario: Usuario) => v
       <main className="relative mx-auto min-h-svh max-w-7xl px-5 pb-[44svh] sm:px-8 lg:pb-8">
         <header className="flex items-center justify-between py-4">
           <Marca />
-          {modo.tipo === 'inicio' && <span className="lg:hidden"><Link onClick={ir('entrar')}>Entrar</Link></span>}
+          {contas && modo.tipo === 'inicio' && <span className="lg:hidden"><Link onClick={ir('entrar')}>Entrar</Link></span>}
         </header>
 
         {modo.tipo === 'inicio' ? (
@@ -80,7 +81,7 @@ export function Entrada({ aoEntrar, aviso }: { aoEntrar: (usuario: Usuario) => v
               <button className="botao-forte px-7 text-lg max-sm:w-full" disabled={entrando} onClick={() => void entrarComoVisitante()}>
                 {entrando ? 'Entrando…' : 'Entrar como visitante'}
               </button>
-              <button className="botao-vazado max-lg:hidden" onClick={ir('entrar')}>Entrar na conta</button>
+              {contas && <button className="botao-vazado max-lg:hidden" onClick={ir('entrar')}>Entrar na conta</button>}
             </div>
             {erroVisitante && <p className="mt-3 font-medium text-carimbo" role="alert">{erroVisitante}</p>}
             <p className="mt-3 text-sm">Sem cadastro. Seus códigos ficam neste navegador por 7 dias.</p>

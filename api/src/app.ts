@@ -16,15 +16,15 @@ import { exigirMesmaOrigem } from './shared/origem.js';
 import type { Redis } from './shared/redis.js';
 import { servirSite } from './shared/site.js';
 
-type Opcoes = { producao?: boolean; trustProxy?: number; limites?: Partial<Limites>; pastaDoSite?: string; redis?: Redis };
+type Opcoes = { producao?: boolean; contas?: boolean; trustProxy?: number; limites?: Partial<Limites>; pastaDoSite?: string; redis?: Redis };
 
 /** Os dois serviços de mapa de fora entram aqui, para os testes não dependerem deles. */
 type Mapas = { buscarEstrada: BuscarEstrada; buscarQuadro: BuscarQuadro };
 
-export function criarApp(ctx: Contexto & Mapas, { producao = false, trustProxy = 0, limites, pastaDoSite, redis }: Opcoes = {}) {
+export function criarApp(ctx: Contexto & Mapas, { producao = false, contas = true, trustProxy = 0, limites, pastaDoSite, redis }: Opcoes = {}) {
   const app = express();
   const limitar = criarLimitadores({ ...LIMITES_PADRAO, ...limites }, redis);
-  const auth = criarAuth(ctx, limitar, producao);
+  const auth = criarAuth(ctx, limitar, { producao, contas });
 
   app.set('trust proxy', trustProxy);
   app.use((_req, res, next) => {

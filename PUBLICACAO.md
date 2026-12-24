@@ -14,7 +14,9 @@ O site e a API vão juntos em uma imagem Docker, no **Google Cloud Run**, com o 
 
 Crie um projeto no [Neon](https://console.neon.tech) com **Postgres 16** e região **AWS South America (São Paulo)**. Em **Connect**, copie a URL e guarde em um gerenciador de senhas.
 
-### 2. E-mail
+### 2. E-mail (opcional)
+
+O e-mail só serve para criar contas e recuperar senhas. Sem ele, o site vai ao ar **só com a entrada como visitante**: os botões de conta somem, as rotas de conta da API respondem 404, e o resto funciona igual. Para publicar assim, pule este passo e aperte Enter quando o script pedir o Gmail. Para ligar as contas depois, faça este passo e rode os dois scripts de novo.
 
 Crie uma conta Gmail só para o projeto, ative a verificação em duas etapas e gere uma **[senha de app](https://myaccount.google.com/apppasswords)**. O app envia no máximo 300 e-mails por dia (`EMAILS_POR_DIA`).
 
@@ -38,7 +40,7 @@ export PROJETO=meu-projeto
 ./deploy/preparar.sh
 ```
 
-Ele ativa os serviços, cria uma conta para o app e outra para a migração, pede a URL do Neon e a senha de app do Gmail, gera as outras senhas e dá a cada conta acesso só aos segredos que ela usa. Se parar no meio, rode de novo.
+Ele ativa os serviços, cria uma conta para o app e outra para a migração, pede a URL do Neon e, se você quiser contas, a senha de app do Gmail, gera as outras senhas e dá a cada conta acesso só aos segredos que ela usa. Se parar no meio, rode de novo.
 
 Se o segredo `chave-segredos` for perdido ou trocado, quem ativou a verificação em duas etapas só entra com um código de reserva.
 
@@ -60,7 +62,7 @@ Se o OSRM ou o OpenFreeMap sair do ar, o site continua funcionando sem as ruas.
 
 ## Depois de publicar
 
-1. Abra o site, crie uma conta e confira se o e-mail chega.
+1. Abra o site, entre como visitante e acompanhe uma viagem até o fim. Se configurou o e-mail, crie uma conta e confira se a mensagem chega.
 2. Confira se o IP nos registros é o seu, e não o de um proxy. Se não for, os limites por IP não funcionam.
 3. Crie um alerta no **Cloud Logging** para cada busca abaixo:
 

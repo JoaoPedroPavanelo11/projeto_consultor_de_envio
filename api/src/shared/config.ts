@@ -15,6 +15,7 @@ const completo = base.extend({
   DB_POOL_MAX: z.coerce.number().int().min(1).default(10),
   REDIS_URL: z.url({ protocol: /^rediss?$/, error: 'precisa ser uma URL redis(s)://' }).optional(),
   APP_URL: z.url({ protocol: /^https?$/, error: 'precisa ser uma URL http(s)://' }).optional(),
+  CONTAS: z.enum(['sim', 'nao'], { error: 'precisa ser sim ou nao' }).default('sim'),
   SMTP_URL: z.url({ protocol: /^smtps?$/, error: 'precisa ser uma URL smtp(s)://' }).optional(),
   EMAIL_REMETENTE: z.string().optional(),
   EMAILS_POR_DIA: z.coerce.number().int().min(1).default(300),
@@ -40,7 +41,8 @@ function problemasDoBanco(url: string): Problema[] {
 function problemasDeProducao(env: z.infer<typeof completo>): Problema[] {
   const problemas = problemasDoBanco(env.DATABASE_URL);
   // Sem TRUST_PROXY, todos pareceriam ter o IP do proxy e dividiriam o mesmo limite.
-  for (const nome of ['TRUST_PROXY', 'APP_URL', 'SMTP_URL', 'EMAIL_REMETENTE', 'CHAVE_SEGREDOS'] as const)
+  const doEmail = env.CONTAS === 'sim' ? (['SMTP_URL', 'EMAIL_REMETENTE'] as const) : [];
+  for (const nome of ['TRUST_PROXY', 'APP_URL', 'CHAVE_SEGREDOS', ...doEmail] as const)
     if (env[nome] === undefined) problemas.push([nome, 'é obrigatória em produção']);
   if (env.REDIS_URL && !env.REDIS_URL.startsWith('rediss://') && !LOCAIS.has(new URL(env.REDIS_URL).hostname))
     problemas.push(['REDIS_URL', 'precisa ser rediss:// em produção']);
@@ -70,6 +72,7 @@ export function lerConfig(origem: Ambiente = process.env) {
     poolMax: env.DB_POOL_MAX,
     redisUrl: env.REDIS_URL,
     urlDoSite: new URL(env.APP_URL ?? 'http://localhost:5173').origin,
+    contas: env.CONTAS === 'sim',
     smtpUrl: env.SMTP_URL ?? 'smtp://localhost:1025',
     remetente: env.EMAIL_REMETENTE ?? 'Rota do Carteiro <nao-responda@localhost>',
     emailsPorDia: env.EMAILS_POR_DIA,

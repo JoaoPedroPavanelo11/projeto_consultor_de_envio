@@ -55,6 +55,7 @@ export function App() {
   const [sessao, setSessao] = useState<Sessao>({ fase: 'carregando' });
   const [link, setLink] = useState(linkInicial);
   const [aviso, setAviso] = useState('');
+  const [contas, setContas] = useState(false);
   const { tela, abrir, recomecar } = useTelas();
   // Só na memória desta aba: evita pedir a localização de novo a cada pacote.
   const [destino, setDestino] = useState<Destino>(SEM_DESTINO);
@@ -75,10 +76,15 @@ export function App() {
   const carregar = useCallback(async () => {
     setSessao({ fase: 'carregando' });
     try {
-      setSessao({ fase: 'pronta', usuario: (await api.eu()).usuario });
+      const usuarioAtual = api.eu().then((r) => r.usuario, (erro) => {
+        if (erro instanceof ErroApi && erro.status === 401) return null;
+        throw erro;
+      });
+      const [opcoes, usuario] = await Promise.all([api.opcoes(), usuarioAtual]);
+      setContas(opcoes.contas);
+      setSessao({ fase: 'pronta', usuario });
     } catch (erro) {
-      if (erro instanceof ErroApi && erro.status === 401) setSessao({ fase: 'pronta', usuario: null });
-      else setSessao({ fase: 'erro', mensagem: mensagemDe(erro) });
+      setSessao({ fase: 'erro', mensagem: mensagemDe(erro) });
     }
   }, []);
 
@@ -131,6 +137,7 @@ export function App() {
   if (!usuario)
     return (
       <Entrada
+        contas={contas}
         aviso={aviso}
         aoEntrar={(novo) => {
           setAviso('');

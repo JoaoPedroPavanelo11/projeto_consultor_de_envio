@@ -8,7 +8,7 @@ Gere um código, escolha de onde o pacote sai e veja o carteiro trazê-lo até v
 
 ## O que dá para fazer
 
-- Entrar como visitante, sem cadastro, ou criar uma conta com confirmação de e-mail, recuperação de senha e verificação em duas etapas.
+- Entrar como visitante, sem cadastro, ou criar uma conta com confirmação de e-mail, recuperação de senha e verificação em duas etapas. Na publicação, as contas são opcionais: sem servidor de e-mail, o site aceita só visitantes.
 - Gerar códigos únicos de 12 caracteres. Só quem gerou consegue localizar.
 - Escolher a origem entre 165 mil cidades. O destino é a localização atual, ou uma cidade, se a pessoa não quiser compartilhar a posição.
 - Mandar por **expresso** (avião, em dias) ou **econômico** (navio, em semanas). A rota muda de verdade.
